@@ -5,7 +5,7 @@ extendTopic("agk", "instruments", { try:[["asi", "Read the ASI markings"], ["pit
 extendTopic("fpp", "mass", { try:[["wb", "Load the example aircraft"]] });
 extendTopic("fpp", "takeoff", { try:[["perf", "Factor a take-off or landing distance"]] });
 extendTopic("fpp", "density", { try:[["densalt", "Pressure and density altitude"]], qs:[
-{q:"On a hot day at a sea-level aerodrome, the density altitude is 2,500 ft. How will the aircraft perform?",o:["As if it were taking off from about 2,500 ft","Exactly as at sea level","Better than at sea level","As if it were at 25,000 ft"],e:"Density altitude is the altitude in the standard atmosphere with the same density, and performance follows density."},
+{q:"On a hot day at a sea-level aerodrome, the density altitude is 2,500 ft. How will the aircraft perform?",o:["As if it were at about 2,500 ft","Exactly as it does at sea level","Better than it does at sea level","As if it were at about 250 ft"],e:"Density altitude is the altitude in the standard atmosphere with the same density, and performance follows density."},
 {q:"QNH is higher than 1013 hPa. Compared with the aerodrome elevation, the pressure altitude is:",o:["Lower","Higher","The same","Always zero"],e:"Pressure altitude = elevation + (1013 − QNH) × 30. With QNH above 1013 the correction is negative."}
 ]});
 extendTopic("fpp", "climbcruise", { qs:[
@@ -16,7 +16,7 @@ extendTopic("fpp", "fuelplan", { try:[["fuelplan", "Build a fuel plan"]] });
 
 extendTopic("ops", "wake", { try:[["wake", "Wake turbulence spacing and drift"]] });
 extendTopic("ops", "emergency", { qs:[
-{q:"Your checklist's cabin fire drill starts with the master switch. Why might it say to switch it back on after 3 seconds?",o:["To restore essential services once the electrical source of the fire is cut off, as the drill directs","To restart the engine","To test the fire extinguisher","To reset the magnetos"],e:"Follow your checklist exactly: it gives the master switch action, shedding non-essentials, the extinguisher and ventilation, then the radio call."}
+{q:"Your checklist's cabin fire drill starts with the master switch. Why might it say to switch it back on after 3 seconds?",o:["To restore essential services once the source is isolated","To restart the engine after the fire has gone out","To test the extinguisher's electrical discharge circuit","To reset the magnetos after they have been switched off"],e:"Follow your checklist exactly: it gives the master switch action, shedding non-essentials, the extinguisher and ventilation, then the radio call."}
 ]});
 extendTopic("ops", "landings", { qs:[
 {q:"Over water, how should life jackets be worn by the occupants of a single-engine aircraft, according to your checklist's preparation section?",o:["Worn, uninflated","Stowed in the baggage area","Worn and inflated","Only carried by the pilot"],e:"Your Pilot's Preparation checklist says life jackets should be worn uninflated over water. There is no time to put them on after an engine failure."}

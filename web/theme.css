@@ -234,3 +234,16 @@
   #studyView .abst.bad{color:var(--emerg);}
   #studyView .abline{text-align:center;margin-top:-4px;}
   #studyView .qchip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent-dark);}
+
+  /* exam format, mock clock and topic breakdown */
+  #studyView .examfmt{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;background:var(--card);border:var(--bw) solid var(--edge);border-radius:16px;padding:12px 14px;margin:0 0 12px;box-shadow:var(--shadow);font-size:.88rem;color:var(--muted);}
+  #studyView .examfmt b{color:var(--ink);width:100%;font-size:.8rem;}
+  #studyView .examfmt span{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;}
+  .clock{font-weight:800;font-variant-numeric:tabular-nums;}
+  .clock.low{color:#ffd9d9;}
+  body[data-mode="sun"] .clock.low{text-decoration:underline;}
+  #studyView .bytopic{display:grid;gap:6px;margin-bottom:12px;}
+  #studyView .bt{display:flex;justify-content:space-between;gap:10px;background:var(--card);border:var(--bw) solid var(--edge);border-left:5px solid var(--faint);border-radius:12px;padding:9px 12px;font-size:.88rem;}
+  #studyView .bt b{font-variant-numeric:tabular-nums;}
+  #studyView .bt.good{border-left-color:var(--tick);}
+  #studyView .bt.bad{border-left-color:var(--emerg);}

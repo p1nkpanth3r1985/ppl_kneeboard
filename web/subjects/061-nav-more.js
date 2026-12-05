@@ -12,7 +12,7 @@ extendTopic("nav", "earth", { try:[["tvmdc", "True, magnetic and compass"]], qs:
     steps:[`Going from compass back towards true, reverse the signs: west is subtracted, east is added.`, `Magnetic = ${pad3(c)} ${d > 0 ? "−" : "+"} ${Math.abs(d)} = ${pad3(m)}°M`, `True = ${pad3(m)} ${v > 0 ? "−" : "+"} ${Math.abs(v)} = ${pad3(t)}°T`] }; },
   e:"Reverse the rule when converting compass or magnetic back to true."},
 {q:"Where is magnetic dip greatest, making the compass least reliable?",o:["Near the magnetic poles","At the magnetic equator","At the Greenwich meridian","It is the same everywhere"],e:"Near the poles the earth's field points steeply into the ground, so the horizontal part the compass uses is weak, and turning and acceleration errors are large."},
-{q:"What is an agonic line?",o:["A line joining places of zero variation","A line of zero deviation","The magnetic equator","A line of equal dip"],e:"Agonic lines join places where true and magnetic north coincide."}
+{q:"What is an agonic line?",o:["A line joining places of zero variation","A line joining places of zero deviation","A line joining places of zero dip","A line joining places of equal variation"],e:"Agonic lines join places where true and magnetic north coincide."}
 ]});
 
 extendTopic("nav", "charts", { qs:[
@@ -23,7 +23,7 @@ extendTopic("nav", "charts", { qs:[
   return { q:`Convert ${km} km to nautical miles (nearest whole number).`, a:Math.round(nm), tol:1, unit:" nm",
     steps:[`1 nm = 1.852 km`, `${km} ÷ 1.852 = ${nm.toFixed(1)} nm`] }; }},
 {q:"On a UK VFR chart, an obstacle is marked with two figures, for example 1,250 and (420). What does the bracketed figure show?",o:["The height of the obstacle above ground level","Its elevation above mean sea level","The minimum safe altitude near it","Its distance from the nearest aerodrome in metres"],e:"The main figure is the top of the obstacle above mean sea level; the bracketed figure is its height above the ground."},
-{q:"Why is a road map not suitable for VFR navigation planning?",o:["It does not show airspace, aerodromes, obstacles or other aeronautical information","Its scale is too small","It uses a Mercator projection","It shows too many towns"],e:"Aeronautical charts add airspace, danger and restricted areas, aerodromes, obstacles, radio aids and elevation data you need for safe planning."}
+{q:"Why is a road map not suitable for VFR navigation planning?",o:["It lacks airspace, aerodromes, obstacles and other air data","Its scale is too small to measure tracks and distances","It uses a Mercator projection, so tracks can't be measured","It shows too many towns to pick out useful features"],e:"Aeronautical charts add airspace, danger and restricted areas, aerodromes, obstacles, radio aids and elevation data you need for safe planning."}
 ]});
 
 extendTopic("nav", "tsd", { try:[["tsd", "Time and fuel for a leg"]], qs:[
