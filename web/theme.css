@@ -159,15 +159,12 @@
   body[data-mode="sun"] #studyView .xn{background:#fff;border:1px solid #000;color:#000;}
   #studyView .lcard{border-left-width:5px;border-left-color:var(--accent);}
 
-  /* ---------- streak / today card (Exams) ---------- */
+  /* ---------- today card (Exams) ---------- */
   #studyView .today{display:flex;align-items:center;gap:16px;background:var(--card);border:var(--bw) solid var(--edge);border-radius:22px;box-shadow:var(--shadow);padding:16px;margin:0 0 14px;}
   #studyView .today .tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
   #studyView .today .tk{font-size:.75rem;font-weight:800;color:var(--accent);}
   #studyView .today .tn{font-size:1.1rem;font-weight:800;}
   #studyView .today .tx{font-size:.82rem;color:var(--muted);}
-  #studyView .streak{display:inline-flex;align-self:flex-start;align-items:center;gap:5px;margin-top:4px;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--streak) 15%,transparent);color:var(--streak);font-size:.8rem;font-weight:800;}
-  #studyView .streak.zero{background:var(--track);color:var(--muted);}
-  body[data-mode="sun"] #studyView .streak{border:2px solid #000;background:#fff;color:#000;}
   .ring{flex:0 0 auto;display:block;}
   .ring .rt{stroke:var(--track);fill:none;}
   .ring .rv{fill:none;stroke-linecap:round;transform:rotate(-90deg);transform-origin:center;transform-box:fill-box;}

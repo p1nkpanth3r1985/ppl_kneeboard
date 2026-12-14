@@ -57,19 +57,6 @@ const Study = (() => {
     const k = dayKey(Date.now()); store.days = store.days || {}; store.days[k] = (store.days[k] || 0) + 1;
     save();
   }
-  // Days with at least one answer: the daily log, plus older answers' timestamps from before it existed
-  function studyDays(){
-    const d = Object.assign({}, store.days || {});
-    Object.values(store.ans).forEach(r => { if(r.t){ const k = dayKey(r.t); if(!d[k]) d[k] = 1; } });
-    return d;
-  }
-  // consecutive days up to today (or yesterday, so the streak survives until you've had a chance today)
-  function streak(){
-    const d = studyDays(), day = new Date(); let n = 0;
-    if(!d[dayKey(day)]) day.setDate(day.getDate() - 1);
-    while(d[dayKey(day)]){ n++; day.setDate(day.getDate() - 1); }
-    return n;
-  }
   function ring(pct, size, sw, label){
     const r = (size - sw) / 2, c = size / 2;
     return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">`+
@@ -78,12 +65,11 @@ const Study = (() => {
       `<text x="${c}" y="${c + size * 0.07}" text-anchor="middle" font-size="${Math.round(size * 0.22)}">${label}</text></svg>`;
   }
   function todayCard(){
-    const n = (store.days || {})[dayKey(Date.now())] || 0, goal = MOCK_N, st = streak();
+    const n = (store.days || {})[dayKey(Date.now())] || 0, goal = MOCK_N;
     return el("div", "today",
       ring(Math.min(100, Math.round(100 * n / goal)), 72, 9, n >= goal ? "✓" : `${n}/${goal}`) +
       `<div class="tt"><span class="tk">Today</span><span class="tn">${n >= goal ? "Daily goal done" : n ? `${goal - n} more for today's goal` : "Ready for some practice?"}</span>`+
-      `<span class="tx">Goal: ${goal} questions a day, one mock's worth</span>`+
-      `<span class="streak${st ? "" : " zero"}">${st ? `▲ ${st}-day streak` : "Start a streak today"}</span></div>`);
+      `<span class="tx">Goal: ${goal} questions a day, one mock's worth</span></div>`);
   }
   function reset(){ store = { ans:{}, real: store.real || {} }; save(); try{ localStorage.removeItem(OLD_KEY); }catch(e){} }
 
