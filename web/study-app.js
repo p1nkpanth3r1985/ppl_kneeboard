@@ -85,7 +85,7 @@ const Study = (() => {
       `<span class="tx">Goal: ${goal} questions a day, one mock's worth</span>`+
       `<span class="streak${st ? "" : " zero"}">${st ? `▲ ${st}-day streak` : "Start a streak today"}</span></div>`);
   }
-  function reset(){ store = { ans:{} }; save(); try{ localStorage.removeItem(OLD_KEY); }catch(e){} }
+  function reset(){ store = { ans:{}, real: store.real || {} }; save(); try{ localStorage.removeItem(OLD_KEY); }catch(e){} }
 
   function stats(list){ let a=0, ok=0; list.forEach(x => { const r = store.ans[x.id]; if(r){ a++; if(r.ok) ok++; } }); return { a, ok, n:list.length }; }
   const qsOf = s => ALLQ.filter(x => x.s === s);
@@ -190,6 +190,11 @@ const Study = (() => {
     view.appendChild(el("div", "stat", all.a
       ? `<b>${all.a}</b> of ${all.n} questions tried · <b>${Math.round(100*all.ok/all.a)}%</b> right on last attempt`
       : `${all.n} questions across ${SUBJECTS.length} subjects · each mock matches the real paper's length and time`));
+    const ent = el("div", "row2 exent");
+    ent.appendChild(btn("cont", `<span class="ct"><span class="k">Readiness</span><div class="n">Which papers to book</div><div class="x">Mock results, weak spots and your 18-month window</div></span><span class="arrow">›</span>`,
+      () => { push({ st:"rdy" }); renderReadiness(); }));
+    ent.appendChild(btn("bigbtn ghost", "Radio call practice ›", () => RT.show()));
+    view.appendChild(ent);
     const m = missedIn(ALLQ).length;
     view.appendChild(btn("bigbtn ghost", `Review all misses · ${m}`, () => start("review", shuffle(missedIn(ALLQ)), { from:"ex" }, false), m ? null : { disabled:"" }));
     view.appendChild(el("div", "grid-label", "Papers"));
@@ -316,6 +321,7 @@ const Study = (() => {
     const s = sess.ctx.s && subjectById(sess.ctx.s);
     if(sess.kind === "mock") return `${s.name} mock`;
     if(sess.kind === "review") return s ? `${s.name} misses` : "All misses";
+    if(sess.kind === "drill") return s ? `${s.name} weak spots` : "Weak spots";
     return topicOf(s, sess.ctx.t).title;
   }
   const fmt = n => (Math.round(n * 100) / 100).toLocaleString("en-GB");
@@ -467,12 +473,145 @@ const Study = (() => {
     else { nextQ(); renderQ(); }
   }
 
+  // ---------- READINESS ----------
+  // Rules shown on screen. Practice questions are the app's own, so this is a guide to
+  // when to book, not a prediction of the real result.
+  const RDY = { tried:90, acc:85, mocks:2 };
+  const DAY = 864e5;
+  const isoDay = ms => dayKey(ms);
+  const fmtD = d => { try{ return new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }); }catch(e){ return d; } };
+  const realOf = sid => ((store.real || {})[sid] || []).slice().sort((a, b) => a.d.localeCompare(b.d));
+  const passedReal = sid => realOf(sid).find(r => r.pass);
+  function paperState(s){
+    const qs = qsOf(s), st = stats(qs);
+    const tried = Math.round(100 * st.a / st.n), acc = st.a ? Math.round(100 * st.ok / st.a) : 0;
+    const mocks = (store.mocks || []).filter(m => m.s === s.id);
+    const last = mocks.slice(-RDY.mocks), passes = last.filter(m => 100 * m.ok / m.n >= PASS).length;
+    const lastT = qs.reduce((t, x) => Math.max(t, (store.ans[x.id] || {}).t || 0), 0);
+    // weakest topic: lowest share right of those tried; untried topics count as zero
+    let weak = null;
+    s.topics.forEach(t => { const ts = stats(qsOfTopic(s, t)); const sc = ts.ok / ts.n;   // share of the topic's questions you've got right
+      if(ts.ok < ts.n && (!weak || sc < weak.sc)) weak = { t, sc, ts }; });
+    const real = passedReal(s.id), tries = realOf(s.id).length;
+    let level, label;
+    if(real){ level = 4; label = "Passed"; }
+    else if(tried >= RDY.tried && acc >= RDY.acc && last.length >= RDY.mocks && passes === RDY.mocks){ level = 3; label = "Ready to book"; }
+    else if(st.a && acc >= PASS && (tried >= 60 || passes)){ level = 2; label = "Nearly"; }
+    else if(st.a){ level = 1; label = "Work needed"; }
+    else { level = 0; label = "Not started"; }
+    return { s, st, tried, acc, mocks, last, passes, lastT, weak, real, tries, level, label };
+  }
+  // weak-spot drill: missed first, then untried, then right but not seen for a fortnight; weak topics weigh more
+  function drillIds(list, n){
+    const now = Date.now(), topicAcc = {};
+    list.forEach(x => { const k = x.s.id + ":" + x.t.id; if(!topicAcc[k]){ const ts = stats(qsOfTopic(x.s, x.t)); topicAcc[k] = ts.a ? ts.ok / ts.a : 0.5; } });
+    return list.map(x => {
+      const r = store.ans[x.id], base = !r ? 2 : !r.ok ? 3 : now - (r.t || 0) > 14 * DAY ? 1 : 0;
+      return { id:x.id, w: base ? base + (1 - topicAcc[x.s.id + ":" + x.t.id]) + Math.random() * 0.5 : 0 };
+    }).filter(x => x.w > 0).sort((a, b) => b.w - a.w).slice(0, n).map(x => x.id);
+  }
+  function renderReadiness(){
+    sess = null;
+    enter("ex", "sub");
+    title("Readiness", "Practice results against the real papers");
+    view.innerHTML = "";
+    const w = el("div", "topic rdy");
+    const rows = PAPERS.map(([code]) => subjectByCode(code)).filter(Boolean).map(paperState);
+    const passed = rows.filter(r => r.real).length;
+
+    // the 18-month window, from your recorded real exams
+    const all = Object.values(store.real || {}).flat();
+    const first = all.map(r => r.d).sort()[0];
+    const win = el("div", "card rdywin");
+    if(!first){
+      win.innerHTML = `<b class="rk">Exam window</b><p>Not started. The 18 months start from the end of the month you sit your first real paper. Record each real exam below and the deadline appears here.</p>`;
+    } else {
+      const f = new Date(first + "T12:00:00"), end = new Date(f.getFullYear(), f.getMonth() + 19, 0);   // last day of the 18th month after the first one ends
+      const left = Math.ceil((end - Date.now()) / DAY);
+      const lastPass = passed === rows.length ? all.filter(r => r.pass).map(r => r.d).sort().pop() : null;
+      win.innerHTML = `<b class="rk">Exam window</b>`+
+        `<div class="wout"><div class="o hl"><span class="k">Papers passed</span><span class="v">${passed} / ${rows.length}</span></div>`+
+        `<div class="o${left < 90 && passed < rows.length ? " hl" : ""}"><span class="k">${passed === rows.length ? "All passed" : "Pass all by"}</span><span class="v">${passed === rows.length ? "✓" : fmtD(isoDay(end.getTime()))}</span></div>`+
+        (passed < rows.length ? `<div class="o"><span class="k">Days left</span><span class="v">${Math.max(0, left)}</span></div>` : "")+
+        (lastPass ? (() => { const v = new Date(lastPass + "T12:00:00"); v.setMonth(v.getMonth() + 24); return `<div class="o"><span class="k">Valid for licence issue until</span><span class="v">${fmtD(isoDay(v.getTime()))}</span></div>`; })() : "")+
+        `</div><p class="fine">First real exam: ${fmtD(first)}. All nine must be passed within 18 months of the end of that month; once all are passed they count for 24 months towards issuing the licence. Four attempts are allowed at each paper. Check the current rules with your school and the CAA.</p>`;
+    }
+    w.appendChild(win);
+
+    // do this next
+    const open = rows.filter(r => !r.real);
+    const ready = open.filter(r => r.level === 3), near = open.filter(r => r.level === 2).sort((a, b) => b.acc - a.acc);
+    const next = el("div", "card rdynext");
+    let tip = "";
+    if(!open.length) tip = "All nine papers passed. The 24-month clock runs from the last one.";
+    else if(ready.length) tip = `<b>${ready.map(r => esc(r.s.name)).join(", ")}</b> ${ready.length === 1 ? "meets" : "meet"} the readiness rules. Book while it's fresh.`;
+    else if(near.length){ const r = near[0]; tip = `Closest: <b>${esc(r.s.name)}</b>. ${r.tried < RDY.tried ? `Try the rest of its questions (${r.tried}% so far). ` : ""}${r.acc < RDY.acc ? `Lift your score from ${r.acc}% to ${RDY.acc}%. ` : ""}${r.passes < RDY.mocks ? `Pass ${RDY.mocks - r.passes} more timed mock${RDY.mocks - r.passes === 1 ? "" : "s"}.` : ""}`; }
+    else tip = "Start with the paper your school wants first and work through its topics, then sit an untimed mock.";
+    next.innerHTML = `<b class="rk">Do this next</b><p>${tip}</p>`;
+    const anyIds = drillIds(ALLQ.filter(x => !passedReal(x.s.id)), MOCK_N);
+    if(anyIds.length) next.appendChild(btn("bigbtn", `Weak-spot practice · ${anyIds.length} questions`, () => start("drill", drillIds(ALLQ.filter(x => !passedReal(x.s.id)), MOCK_N), { from:"ex" }, false)));
+    w.appendChild(next);
+
+    // each paper
+    w.appendChild(el("div", "grid-label", "Papers"));
+    rows.forEach(r => w.appendChild(paperCard(r)));
+    w.appendChild(el("div", "fine", `Ready to book means: at least ${RDY.tried}% of the paper's questions tried, ${RDY.acc}% right on your latest answers, and your last ${RDY.mocks} mock papers passed. These are the app's own questions, not the CAA bank, so treat it as a guide and listen to your instructor.`));
+    view.appendChild(w);
+  }
+  function paperCard(r){
+    const c = el("div", "card rdyp lv" + r.level);
+    const ago = r.lastT ? Math.floor((Date.now() - r.lastT) / DAY) : null;
+    const dots = r.mocks.slice(-5).map(m => { const p = Math.round(100 * m.ok / m.n); return `<i class="${p >= PASS ? "ok" : "no"}" title="${p}%">${p}</i>`; }).join("");
+    c.innerHTML =
+      `<div class="rh"><span class="rc">${esc(r.s.code)}</span><b>${esc(r.s.name)}</b><span class="rl">${r.label}</span></div>`+
+      (r.real ? `<p class="rr">Passed the real exam on ${fmtD(r.real.d)}${r.tries > 1 ? ` (attempt ${realOf(r.s.id).indexOf(r.real) + 1})` : ""}.</p>` :
+      `<div class="rstats"><span><b>${r.tried}%</b> tried</span><span><b>${r.st.a ? r.acc + "%" : "—"}</b> right</span>`+
+      `<span class="rm">${dots ? `Mocks ${dots}` : "<b>No</b> mocks yet"}</span>`+
+      `<span>${ago == null ? "Not practised" : ago === 0 ? "Practised today" : `${ago} day${ago === 1 ? "" : "s"} ago`}${ago != null && ago > 21 ? " · getting stale" : ""}</span></div>`+
+      (r.weak && r.st.a ? `<p class="rw">Weakest: <b>${esc(r.weak.t.title)}</b> (${r.weak.ts.ok} / ${r.weak.ts.n} right)</p>` : "")+
+      (r.tries ? `<p class="rw">Real attempts: ${r.tries} of 4 used</p>` : ""));
+    const row = el("div", "rbtns");
+    if(!r.real){
+      const ids = drillIds(qsOf(r.s), 15);
+      if(ids.length) row.appendChild(btn("seg1", "Weak spots", () => start("drill", drillIds(qsOf(r.s), 15), { s:r.s.id, from:"ex" }, false)));
+      row.appendChild(btn("seg1", "Timed mock", () => { const ex = examOf(r.s); start("mock", shuffle(qsOf(r.s).filter(x => mockable(x.q)).map(x => x.id)).slice(0, ex.n), { s:r.s.id, from:"ex", timed:true }, false); }));
+    }
+    row.appendChild(btn("seg1", r.tries ? "Real exams" : "Record real exam", () => realForm(r.s, c)));
+    c.appendChild(row);
+    return c;
+  }
+  // record a real exam: date and pass or fail; tap an entry to remove it
+  function realForm(s, host){
+    const old = host.querySelector(".rform"); if(old){ old.remove(); return; }
+    const f = el("div", "rform");
+    const list = el("div", "rlist");
+    const draw = () => { list.innerHTML = ""; realOf(s.id).forEach(r => list.appendChild(armedButton("qchip", `${fmtD(r.d)} · ${r.pass ? "Pass" : "Fail"} ✕`, "Tap again to remove", () => {
+      store.real[s.id] = (store.real[s.id] || []).filter(x => x !== r); save(); renderReadiness(); }))); };
+    draw();
+    const d = document.createElement("input"); d.type = "date"; d.className = "wtext"; d.value = isoDay(Date.now()); d.max = isoDay(Date.now()); d.setAttribute("aria-label", "Date of the exam");
+    let res = "pass";
+    const sg = W.seg([["pass", "Passed"], ["fail", "Not passed"]], res, v => { res = v; });
+    const sv = btn("bigbtn", "Save", () => {
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d.value)) return;
+      store.real = store.real || {};
+      store.real[s.id] = (store.real[s.id] || []).concat([{ d:d.value, pass: res === "pass" }]);
+      save(); toast(res === "pass" ? `${s.name} passed` : "Exam recorded"); renderReadiness();
+    });
+    f.append(list, el("div", "zlabel", `Real ${esc(s.name)} exam`), d, sg.el, sv);
+    host.appendChild(f);
+  }
+
   // ---------- results ----------
   function renderResult(){
     stopTimer();
     enter(sess.ctx.from, "sub");
     const n = sess.log.length, right = sess.log.filter(l => l.ok).length;
     const pct = n ? Math.round(100 * right / n) : 0;
+    if(sess.kind === "mock" && !sess.recorded && n){
+      sess.recorded = true;
+      store.mocks = (store.mocks || []).concat([{ s:sess.ctx.s, n, ok:right, timed:!!sess.ctx.timed, up:!!sess.timeUp, t:Date.now() }]).slice(-200);
+      save();
+    }
     title(sessLabel(), "Results");
     view.innerHTML = "";
     const w = el("div", "quiz");
@@ -523,6 +662,8 @@ const Study = (() => {
     if(st.st === "exs" && s) return renderExamSubject(s);
     if(st.st === "q" && sess) return renderQ();
     if(st.st === "res" && sess) return renderResult();
+    if(st.st === "rdy") return renderReadiness();
+    if(st.st && st.st.startsWith("rt")) return RT.fromState(st);
     if(st.st === "ex") return renderExamHome();
     renderTrainingHome();
   }

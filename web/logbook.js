@@ -7,7 +7,7 @@
 const Logbook = (() => {
   const LKEY = "ppl-log-v1";
   const SKEY = "ppl-sky-v1", MKEY = "ppl-log-mode";
-  const BACKUP_KEYS = ["c150cl.prefs", "ppl-study-v2", LKEY, SKEY, "ppl-plan-v1"];
+  const BACKUP_KEYS = ["c150cl.prefs", "ppl-study-v2", LKEY, SKEY, "ppl-plan-v1", "ppl-rt-v1"];
   const view = $("studyView");
   let log = { v:1, flights:[] };
   let pendingImport = null;
@@ -736,7 +736,7 @@ const Logbook = (() => {
     if(p.bf && !sky.bf.jumps && !sky.bf.ff) sky.bf = { jumps: Math.max(0, Math.round(+p.bf.jumps || 0)), ff: Math.max(0, Math.round(+p.bf.ff || 0)) };
     saveSky();
     if(p.data.kind === "backup"){
-      ["c150cl.prefs", "ppl-study-v2", "ppl-plan-v1"].forEach(k => { if(p.data.storage[k] != null){ try{ localStorage.setItem(k, p.data.storage[k]); }catch(e){} } });
+      ["c150cl.prefs", "ppl-study-v2", "ppl-plan-v1", "ppl-rt-v1"].forEach(k => { if(p.data.storage[k] != null){ try{ localStorage.setItem(k, p.data.storage[k]); }catch(e){} } });
       pendingImport = null;
       autoNow();   // the backup file now matches what was restored
       toast("Backup restored");

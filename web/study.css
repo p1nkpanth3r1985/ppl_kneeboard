@@ -353,3 +353,53 @@
   body[data-mode="sun"] #studyView .plh{color:#000;}
   body[data-mode="sun"] #studyView .ata{border-color:#000;background:#fff;color:#000;}
   body[data-mode="sun"] #studyView .plrow.done{background:#e6e6e6;}
+
+  /* ---------- Exams: readiness ---------- */
+  #studyView .exent{margin-bottom:10px;}
+  #studyView .rdy .card{margin-bottom:12px;}
+  #studyView .rdy .rk{display:block;font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-dark);margin-bottom:8px;}
+  #studyView .rdy .card p{font-size:.92rem;line-height:1.5;}
+  #studyView .rdy .card .wout{margin:4px 0 10px;}
+  #studyView .rdynext .bigbtn{margin:12px 0 0;}
+  #studyView .rdyp .rh{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+  #studyView .rdyp .rc{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.75rem;font-weight:800;color:var(--muted);}
+  #studyView .rdyp .rh b{flex:1;min-width:0;font-size:1rem;}
+  #studyView .rdyp .rl{flex:none;font-size:.72rem;font-weight:800;padding:4px 10px;border-radius:99px;background:var(--track);color:var(--muted);}
+  #studyView .rdyp.lv1 .rl{background:var(--emerg-tint);color:var(--emerg);}
+  #studyView .rdyp.lv2 .rl{background:var(--accent-tint);color:var(--accent-dark);}
+  #studyView .rdyp.lv3 .rl, #studyView .rdyp.lv4 .rl{background:var(--tick-tint);color:var(--tick);}
+  #studyView .rdyp.lv3{border-color:var(--tick);}
+  #studyView .rstats{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.84rem;color:var(--muted);}
+  #studyView .rstats b{color:var(--ink);}
+  #studyView .rm i{display:inline-block;font-style:normal;font-size:.7rem;font-weight:800;font-family:ui-monospace,Menlo,Consolas,monospace;padding:1px 5px;border-radius:6px;margin-left:3px;}
+  #studyView .rm i.ok{background:var(--tick-tint);color:var(--tick);}
+  #studyView .rm i.no{background:var(--emerg-tint);color:var(--emerg);}
+  #studyView .rdyp .rw, #studyView .rdyp .rr{font-size:.84rem;color:var(--muted);margin-top:6px;}
+  #studyView .rdyp .rw b{color:var(--ink);}
+  #studyView .rbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+  #studyView .rbtns .seg1{flex:1 1 auto;padding:10px 12px;}
+  #studyView .rform{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:2px dashed var(--edge);}
+  #studyView .rform .bigbtn{margin:0;}
+  #studyView .rlist{display:flex;flex-wrap:wrap;gap:6px;}
+
+  /* ---------- Exams: radio calls ---------- */
+  #studyView .rtatc, #studyView .rtline{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;border-radius:14px;padding:12px;margin-bottom:12px;}
+  #studyView .rtatc{background:var(--accent-tint);font-weight:700;line-height:1.45;}
+  #studyView .rtatc .who, #studyView .rtline .who{font-size:.65rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:7px;background:var(--accent);color:var(--on-accent);margin-top:2px;}
+  #studyView .rtline .who{background:var(--mag);color:#fff;}
+  #studyView .rtsetup{font-size:.95rem;line-height:1.5;margin:0 2px 12px;}
+  #studyView .rtline{background:var(--card);border:2px dashed var(--edge);min-height:64px;}
+  #studyView .rtline.ok{border:2px solid var(--tick);}
+  #studyView .rtline.no{border:2px solid var(--emerg);}
+  #studyView .rtbuilt, #studyView .rtpool{display:flex;flex-wrap:wrap;gap:8px;}
+  #studyView .rtpool{margin-bottom:14px;}
+  #studyView .rthint{color:var(--muted);font-size:.85rem;align-self:center;}
+  #studyView .rtchip{border:var(--bw) solid var(--edge);background:var(--card);border-radius:10px;padding:10px 12px;font-weight:700;font-size:.9rem;box-shadow:0 2px 0 var(--edge);text-align:left;}
+  #studyView .rtchip:active:not([disabled]){transform:translateY(2px);box-shadow:none;}
+  #studyView .rtchip.on{border-color:var(--mag);background:var(--magtint);}
+  #studyView .rtchip.ok{border-color:var(--tick);background:var(--tick-tint);box-shadow:0 2px 0 var(--tick);}
+  #studyView .rtchip.no{border-color:var(--emerg);background:var(--emerg-tint);box-shadow:0 2px 0 var(--emerg);}
+  #studyView .rtchip[disabled]{opacity:1;}
+  #studyView .rtmodel{font-weight:800;margin:6px 0;}
+  #studyView .rtsay{font-size:.88rem;font-style:italic;margin:6px 0 8px;}
+  #studyView .rtsay span{display:block;font-style:normal;font-size:.65rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.75;}
