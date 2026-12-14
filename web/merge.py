@@ -20,7 +20,7 @@ faces = "".join(
 css += "\n" + faces + (here / "theme.css").read_text(encoding="utf-8")
 data = "\n\n".join(f.read_text(encoding="utf-8") for f in sorted((here / "subjects").glob("*.js")))
 data += "\n\n" + (here / "lessons.js").read_text(encoding="utf-8") + "\n" + (here / "flashcards.js").read_text(encoding="utf-8")
-app = "\n".join((here / f).read_text(encoding="utf-8") for f in ["widgets.js", "widgets2.js", "study-app.js", "logbook.js"])
+app = "\n".join((here / f).read_text(encoding="utf-8") for f in ["widgets.js", "widgets2.js", "study-app.js", "logbook.js", "plan.js"])
 
 SVG_DEFS = """<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
   <g id="ac"><path d="M0,-12 C2,-10 2,-4 2,2 L1.5,12 L0,13 L-1.5,12 L-2,2 C-2,-4 -2,-10 0,-12Z M-12,-1 L-2,-3.2 L-2,2 L-12,2Z M12,-1 L2,-3.2 L2,2 L12,2Z M-5,10 L-1.5,8.8 L-1.5,12 L-5,12Z M5,10 L1.5,8.8 L1.5,12 L5,12Z" fill="currentColor"/></g>
@@ -34,13 +34,14 @@ TABS = ('  <nav id="secTabs" aria-label="Sections">'
         '<button id="tabTr" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5c3-1.3 6-1.3 9 0v15c-3-1.3-6-1.3-9 0z"/><path d="M21 5c-3-1.3-6-1.3-9 0v15c3-1.3 6-1.3 9 0z"/></svg><span>Training</span></button>'
         '<button id="tabEx" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14"/><path d="M12 17.2v.1"/></svg><span>Exams</span></button>'
         '<button id="tabLg" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4L3 11l7 2.5L12.5 21z"/><path d="M10 13.5L21 4"/></svg><span>Logbook</span></button>'
+        '<button id="tabPl" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M7.8 16.2C10.5 14 9 11 12 10.5s4.2-1.6 4.4-2.7" stroke-dasharray="2.2 2.4"/></svg><span>Plan</span></button>'
         '</nav>\n')
 
-NAV_JS = r'''$("backBtn").addEventListener("click", () => section === "cl" ? goHome() : section === "lg" ? Logbook.back() : Study.back());
+NAV_JS = r'''$("backBtn").addEventListener("click", () => section === "cl" ? goHome() : section === "lg" ? Logbook.back() : section === "pl" ? Plan.back() : Study.back());
 
 // ---------- section tabs (top-level screens only) ----------
 function markTabs(){
-  [["tabCl","cl"],["tabTr","tr"],["tabEx","ex"],["tabLg","lg"]].forEach(([id, s]) => {
+  [["tabCl","cl"],["tabTr","tr"],["tabEx","ex"],["tabLg","lg"],["tabPl","pl"]].forEach(([id, s]) => {
     const b = $(id); b.classList.toggle("on", section === s); b.setAttribute("aria-pressed", section === s ? "true" : "false");
   });
 }
@@ -48,6 +49,7 @@ $("tabCl").addEventListener("click", () => { if(section === "cl") return; try{ h
 $("tabTr").addEventListener("click", () => { if(section === "tr") return; Study.showTraining(); });
 $("tabEx").addEventListener("click", () => { if(section === "ex") return; Study.showExams(); });
 $("tabLg").addEventListener("click", () => { if(section === "lg") return; Logbook.show(); });
+$("tabPl").addEventListener("click", () => { if(section === "pl") return; Plan.show(); });
 '''
 
 SETTINGS_JS = r'''  const ga = document.createElement("div"); ga.className = "setgroup";
@@ -90,7 +92,7 @@ edits = [
     ("\n\n// =====================================================================\n// App logic\n",
      "\n\n" + data + "\n\n// =====================================================================\n// App logic\n"),
     ("let currentPhase = null;\n",
-     'let currentPhase = null;\nlet section = "cl";            // "cl" checklist, "tr" training notes, "ex" exams\n'),
+     'let currentPhase = null;\nlet section = "cl";            // "cl" checklist, "tr" training notes, "ex" exams, "lg" logbook, "pl" plan\n'),
     ("function renderHome(){\n  currentPhase = null;\n",
      "function renderHome(){\n  currentPhase = null;\n"
      '  section = "cl"; $("studyView").hidden = true; $("emergFab").hidden = false;\n'
@@ -101,6 +103,7 @@ edits = [
      '  hdr.classList.remove("top", "insub");\n'),
     ("  closeSheet();\n  const ph = e.state && e.state.ph && byId(e.state.ph);\n",
      "  closeSheet();\n  if(e.state && e.state.st){ Study.fromState(e.state); return; }\n  if(e.state && e.state.lg){ Logbook.fromState(e.state); return; }\n"
+     "  if(e.state && e.state.pl){ Plan.fromState(e.state); return; }\n"
      "  const ph = e.state && e.state.ph && byId(e.state.ph);\n"),
     ('$("backBtn").addEventListener("click", goHome);\n', NAV_JS),
     ('  openSheet("Settings", false, wrap);\n', SETTINGS_JS),

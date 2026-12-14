@@ -294,3 +294,62 @@
   #studyView .card.confirm h3{font-size:1.05rem;margin-bottom:6px;}
   #studyView .card.confirm p{font-size:.92rem;line-height:1.5;margin-bottom:10px;}
   #studyView .topic > .card + .bigbtn{margin-bottom:14px;}
+
+  /* ---------- Plan: nav logs ---------- */
+  #studyView .plan .card{margin-bottom:14px;}
+  #studyView .plan .zlabel{margin:14px 0 8px;}
+  @media (min-width:600px){ #studyView .fgrid.g3{grid-template-columns:1fr 1fr 1fr;} }
+  #studyView .plform .wseg{margin-top:6px;}
+  #studyView .plform .wout, #studyView .plout .wout{margin-top:12px;}
+  #studyView .plhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}
+  #studyView .plhead b{font-size:1.02rem;min-width:0;overflow-wrap:anywhere;}
+  #studyView .plx{flex:none;padding:6px 12px;font-size:.8rem;}
+  #studyView .plan .fgrid.g3{grid-template-columns:1fr 1fr;}
+  #studyView .plan .plleggrid > :first-child{grid-column:1 / -1;}
+  @media (min-width:600px){ #studyView .plan .fgrid.g3{grid-template-columns:1fr 1fr 1fr;} #studyView .plan .plleggrid > :first-child{grid-column:auto;} }
+  #studyView .plan .fgrid{align-items:start;}
+  #studyView .plan .dfield{align-content:start;}
+  #studyView .plan .plres{grid-column:1 / -1;}
+  #studyView .plan .plres .quick{margin-top:4px;}
+  #studyView .plan .pltot{margin-bottom:18px;}
+  #studyView .plwind{margin-top:10px;}
+  #studyView .plwind summary{cursor:pointer;font-size:.85rem;font-weight:700;color:var(--accent-dark);padding:4px 0;}
+  #studyView .plwind .fgrid{margin-top:8px;}
+  #studyView .plout .fine, #studyView .plout .wmsg{margin-top:10px;}
+  #studyView .plcard{grid-template-columns:1fr auto;}
+  #studyView .plcard .fside{text-align:right;display:grid;gap:2px;}
+  #studyView .plcard .plsub{font-size:.8rem;color:var(--muted);}
+
+  /* kneeboard view */
+  #studyView .plofft{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center;}
+  #studyView .ploff .k{display:block;font-size:.65rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);}
+  #studyView .ploff b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.6rem;}
+  #studyView .plofft .wtext{max-width:9em;justify-self:end;font-family:ui-monospace,Menlo,Consolas,monospace;}
+  #studyView .plofft .plnow{grid-column:1 / -1;margin:0;}
+  #studyView .pltab{background:var(--card);border:var(--bw) solid var(--edge);border-radius:16px;overflow:hidden;margin-bottom:14px;}
+  #studyView .plrow{display:grid;grid-template-columns:minmax(0,1fr) 3.4em 2.6em 2.6em 3.6em 4.6em 3.6em;gap:4px 6px;align-items:center;padding:10px 12px;border-top:var(--bw) solid var(--edge);
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:700;font-size:.95rem;text-align:center;}
+  #studyView .plrow:first-child{border-top:0;}
+  #studyView .plrow.plth{font-family:inherit;font-size:.62rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-top:8px;padding-bottom:8px;background:var(--track);}
+  #studyView .plrow > :first-child{text-align:left;}
+  #studyView .plto{display:grid;gap:2px;min-width:0;font-family:"Jakarta",system-ui,sans-serif;}
+  #studyView .plto b{font-size:1rem;overflow-wrap:anywhere;}
+  #studyView .plto small{font-size:.72rem;font-weight:600;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace;}
+  #studyView .plh{font-size:1.3rem;font-weight:800;color:var(--mag);}
+  #studyView .plrow.done{background:var(--tick-tint);}
+  #studyView .plbad{grid-column:2 / -1;text-align:left;color:var(--emerg);font-family:inherit;font-size:.85rem;}
+  #studyView .ata{width:100%;min-height:46px;border-radius:12px;border:2px solid var(--accent);background:var(--accent-tint);color:var(--accent-dark);
+    font:inherit;font-weight:800;display:grid;place-items:center;line-height:1.1;padding:2px;}
+  #studyView .ata small{font-size:.62rem;font-weight:700;}
+  #studyView .ata.set{border-color:var(--tick);background:var(--card);color:var(--ink);}
+  #studyView .plfuel.low{color:var(--emerg);}
+  /* phones: the waypoint goes on its own line above the numbers */
+  @media (max-width:480px){
+    #studyView .plrow{grid-template-columns:3.2em 2.4em 2.4em 3.4em 1fr 3.2em;font-size:.9rem;padding:10px;}
+    #studyView .plrow > .plto{grid-column:1 / -1;}
+    #studyView .plrow.plth > :first-child{display:none;}
+    #studyView .plbad{grid-column:1 / -1;}
+  }
+  body[data-mode="sun"] #studyView .plh{color:#000;}
+  body[data-mode="sun"] #studyView .ata{border-color:#000;background:#fff;color:#000;}
+  body[data-mode="sun"] #studyView .plrow.done{background:#e6e6e6;}

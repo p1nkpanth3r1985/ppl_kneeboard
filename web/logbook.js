@@ -7,7 +7,7 @@
 const Logbook = (() => {
   const LKEY = "ppl-log-v1";
   const SKEY = "ppl-sky-v1", MKEY = "ppl-log-mode";
-  const BACKUP_KEYS = ["c150cl.prefs", "ppl-study-v2", LKEY, SKEY];
+  const BACKUP_KEYS = ["c150cl.prefs", "ppl-study-v2", LKEY, SKEY, "ppl-plan-v1"];
   const view = $("studyView");
   let log = { v:1, flights:[] };
   let pendingImport = null;
@@ -736,7 +736,7 @@ const Logbook = (() => {
     if(p.bf && !sky.bf.jumps && !sky.bf.ff) sky.bf = { jumps: Math.max(0, Math.round(+p.bf.jumps || 0)), ff: Math.max(0, Math.round(+p.bf.ff || 0)) };
     saveSky();
     if(p.data.kind === "backup"){
-      ["c150cl.prefs", "ppl-study-v2"].forEach(k => { if(p.data.storage[k] != null){ try{ localStorage.setItem(k, p.data.storage[k]); }catch(e){} } });
+      ["c150cl.prefs", "ppl-study-v2", "ppl-plan-v1"].forEach(k => { if(p.data.storage[k] != null){ try{ localStorage.setItem(k, p.data.storage[k]); }catch(e){} } });
       pendingImport = null;
       autoNow();   // the backup file now matches what was restored
       toast("Backup restored");
@@ -826,5 +826,5 @@ const Logbook = (() => {
   load(); loadSky();
   // at least once a day, even if nothing changed in the logbook (exam answers save elsewhere)
   setTimeout(() => { if(autoNative()){ const i = autoInfo(); if(i.on && Date.now() - (i.last || 0) > 864e5) autoNow(); } }, 5000);
-  return { show, fromState, back, exportAll, pickImport, handleImport, renderBackupFromSettings:() => { push({ lg:"backup" }); renderBackup(); } };
+  return { show, fromState, back, autoSoon, exportAll, pickImport, handleImport, renderBackupFromSettings:() => { push({ lg:"backup" }); renderBackup(); } };
 })();
