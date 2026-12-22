@@ -20,7 +20,7 @@ faces = "".join(
 css += "\n" + faces + (here / "theme.css").read_text(encoding="utf-8")
 data = "\n\n".join(f.read_text(encoding="utf-8") for f in sorted((here / "subjects").glob("*.js")))
 data += "\n\n" + (here / "lessons.js").read_text(encoding="utf-8") + "\n" + (here / "flashcards.js").read_text(encoding="utf-8")
-app = "\n".join((here / f).read_text(encoding="utf-8") for f in ["widgets.js", "widgets2.js", "rt.js", "study-app.js", "logbook.js", "plan.js"])
+app = "\n".join((here / f).read_text(encoding="utf-8") for f in ["widgets.js", "widgets2.js", "voice.js", "rt.js", "study-app.js", "logbook.js", "plan.js"])
 
 SVG_DEFS = """<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
   <g id="ac"><path d="M0,-12 C2,-10 2,-4 2,2 L1.5,12 L0,13 L-1.5,12 L-2,2 C-2,-4 -2,-10 0,-12Z M-12,-1 L-2,-3.2 L-2,2 L-12,2Z M12,-1 L2,-3.2 L2,2 L12,2Z M-5,10 L-1.5,8.8 L-1.5,12 L-5,12Z M5,10 L1.5,8.8 L1.5,12 L5,12Z" fill="currentColor"/></g>
@@ -37,7 +37,27 @@ TABS = ('  <nav id="secTabs" aria-label="Sections">'
         '<button id="tabPl" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M7.8 16.2C10.5 14 9 11 12 10.5s4.2-1.6 4.4-2.7" stroke-dasharray="2.2 2.4"/></svg><span>Plan</span></button>'
         '</nav>\n')
 
-NAV_JS = r'''$("backBtn").addEventListener("click", () => section === "cl" ? goHome() : section === "lg" ? Logbook.back() : section === "pl" ? Plan.back() : Study.back());
+NAV_JS = r'''// Android's back button asks here first (MainActivity). True means dealt with.
+window.pplBack = () => {
+  if(!$("sheet").hidden){ closeSheet(); return true; }
+  if(Study.askLeave()) return true;
+  const s = history.state || {};
+  if(s.ph || (s.st && s.st !== "tr" && s.st !== "ex") || (s.lg && s.lg !== "home") || (s.pl && s.pl !== "home")){ history.back(); return true; }
+  return false;
+};
+function drawRail(phase){
+  const r = $("phaseRail"), list = phase.emerg ? EMERG : NORMAL, top = r.scrollTop;
+  r.innerHTML = "";
+  list.forEach((ph, i) => {
+    const p = progress(ph), b = document.createElement("button");
+    b.type = "button"; b.className = "rail" + (ph === phase ? " on" : "") + (phase.emerg ? " red" : "") + (!phase.emerg && p.done === p.total ? " done" : "");
+    b.innerHTML = `<span class="rn">${phase.emerg ? "E" + (i + 1) : String(i + 1).padStart(2, "0")}</span><span>${ph.title}</span><span class="rp">${phase.emerg ? "" : p.done === p.total ? "✓" : p.done ? p.done + "/" + p.total : ""}</span>`;
+    b.addEventListener("click", () => { if(ph !== currentPhase) openPhase(ph, true); });
+    r.appendChild(b);
+  });
+  r.scrollTop = top;
+}
+$("backBtn").addEventListener("click", () => section === "cl" ? goHome() : section === "lg" ? Logbook.back() : section === "pl" ? Plan.back() : Study.back());
 
 // ---------- section tabs (top-level screens only) ----------
 function markTabs(){
@@ -86,8 +106,8 @@ edits = [
     ('<body data-mode="day">\n', '<body data-mode="day">\n' + SVG_DEFS),
     ('  <div class="hprog"><i id="hprogBar"></i></div>\n',
      '  <div class="hprog"><i id="hprogBar"></i></div>\n' + TABS),
-    ('  <div id="phaseView" hidden></div>\n',
-     '  <div id="phaseView" hidden></div>\n  <div id="studyView" hidden></div>\n'),
+    ('  <div id="phaseView" hidden></div>\n',   # the phase list beside a checklist is for wide screens only
+     '  <nav id="phaseRail" aria-label="Checklist sections" hidden></nav>\n  <div id="phaseView" hidden></div>\n  <div id="studyView" hidden></div>\n'),
     # Study data goes after the untouched checklist data
     ("\n\n// =====================================================================\n// App logic\n",
      "\n\n" + data + "\n\n// =====================================================================\n// App logic\n"),
@@ -95,19 +115,26 @@ edits = [
      'let currentPhase = null;\nlet section = "cl";            // "cl" checklist, "tr" training notes, "ex" exams, "lg" logbook, "pl" plan\n'),
     ("function renderHome(){\n  currentPhase = null;\n",
      "function renderHome(){\n  currentPhase = null;\n"
-     '  section = "cl"; $("studyView").hidden = true; $("emergFab").hidden = false;\n'
+     '  section = "cl"; $("studyView").hidden = true; $("phaseRail").hidden = true; $("emergFab").hidden = false;\n'
      '  hdr.classList.add("top"); hdr.classList.remove("insub"); markTabs();\n'),
     ("  home.hidden = true; phaseView.hidden = false;\n",
      "  home.hidden = true; phaseView.hidden = false;\n"
-     '  section = "cl"; $("studyView").hidden = true; $("emergFab").hidden = false;\n'
+     '  section = "cl"; $("studyView").hidden = true; $("phaseRail").hidden = false; $("emergFab").hidden = false;\n'
      '  hdr.classList.remove("top", "insub");\n'),
     ("  closeSheet();\n  const ph = e.state && e.state.ph && byId(e.state.ph);\n",
-     "  closeSheet();\n  if(e.state && e.state.st){ Study.fromState(e.state); return; }\n  if(e.state && e.state.lg){ Logbook.fromState(e.state); return; }\n"
+     "  closeSheet(); Voice.stop();\n  if(Study.guard(e.state)) return;\n  if(e.state && e.state.st){ Study.fromState(e.state); return; }\n  if(e.state && e.state.lg){ Logbook.fromState(e.state); return; }\n"
      "  if(e.state && e.state.pl){ Plan.fromState(e.state); return; }\n"
      "  const ph = e.state && e.state.ph && byId(e.state.ph);\n"),
     ('$("backBtn").addEventListener("click", goHome);\n', NAV_JS),
     ('  openSheet("Settings", false, wrap);\n', SETTINGS_JS),
     ("// ---------- boot ----------\n", app + "\n// ---------- boot ----------\n"),
+    # reopen in the kneeboard view or an unfinished mock if Android closed the app there
+    ('try{ history.replaceState({}, ""); }catch(e){}\nrenderHome();\n', 'try{ history.replaceState({}, ""); }catch(e){}\nrenderHome();\nPlan.restore() || Study.restore();\n'),
+    # phase list beside the open checklist on wide screens
+    ('  window.scrollTo(0, 0);\n  refreshPhase(false);\n', '  window.scrollTo(0, 0);\n  refreshPhase(false);\n'.replace("refreshPhase(false);", "$(\"phaseRail\").scrollTop = 0; refreshPhase(false);")),
+    ('  const btns = [...phaseView.querySelectorAll(".ibtn")];\n', '  drawRail(phase);\n  const btns = [...phaseView.querySelectorAll(".ibtn")];\n'),
+    # resetting the ticks from another section used to jump to the checklist, losing your place
+    ('save(); closeSheet(); goHome(); renderHome(); toast("All checks reset");', 'save(); closeSheet(); if(section === "cl"){ goHome(); renderHome(); } toast("All checks reset");'),
 ]
 
 out = src

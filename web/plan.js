@@ -29,7 +29,7 @@ const Plan = (() => {
   function title(main, small){ hdrTitle.innerHTML = `${esc(main)}<small>${esc(small)}</small>`; }
   function enter(kind){
     section = "pl";
-    home.hidden = true; phaseView.hidden = true; view.hidden = false;
+    home.hidden = true; phaseView.hidden = true; $("phaseRail").hidden = true; view.hidden = false;
     currentPhase = null;
     $("emergFab").hidden = true;
     hdr.classList.toggle("top", kind === "top");
@@ -105,7 +105,7 @@ const Plan = (() => {
 
   // ---------- home ----------
   function renderHome(){
-    enter("top");
+    stay(null); enter("top");
     const before = store.plans.length;
     store.plans = store.plans.filter(p => !isBlank(p));
     if(store.plans.length !== before) save();
@@ -149,6 +149,21 @@ const Plan = (() => {
     return r;
   }
 
+  // The kneeboard view is remembered while it's the one in use, so if Android closes the
+  // app in flight it reopens there. Leaving the view forgets it.
+  const WKEY = "ppl-where-v1", KEEP = 6 * 3600e3;
+  let flying = null;
+  function stay(id){ flying = id; try{ id ? localStorage.setItem(WKEY, JSON.stringify({ id, t:Date.now() })) : localStorage.removeItem(WKEY); }catch(e){} }
+  document.addEventListener("visibilitychange", () => { if(flying) stay(flying); });
+  setInterval(() => { if(flying) stay(flying); }, 60000);
+  function restore(){
+    let r = null; try{ r = JSON.parse(localStorage.getItem(WKEY) || "null"); }catch(e){}
+    const p = r && Date.now() - r.t < KEEP && byId(r.id);
+    if(!p) return false;
+    replace({ pl:"home" }); push({ pl:"edit", id:p.id }); push({ pl:"fly", id:p.id });
+    renderFly(p); return true;
+  }
+
   // ---------- editor ----------
   function input(id, value, attrs, onInput){
     const i = document.createElement("input"); i.id = id; i.className = "wtext"; i.value = value || "";
@@ -159,10 +174,13 @@ const Plan = (() => {
   function field(id, label, inp, extra){ const b = el("div", "dfield", `<label for="${id}">${label}</label>`); b.appendChild(inp); if(extra) b.appendChild(extra); return b; }
   const N = { inputmode:"decimal", autocomplete:"off" };
   function renderEdit(p){
-    enter("sub");
+    enter("sub"); stay(null);
     title(nameOf(p), "Nav log · tracks and wind in °T");
     view.innerHTML = "";
-    const w = el("div", "topic plan");
+    const w = el("div", "topic plan pledit");
+    // wide screens put these side by side: the aircraft, wind and fuel, then the legs
+    const pTop = el("div", "pltop"), pLegs = el("div", "pllegs"), pRest = el("div", "plrest");
+    w.append(pTop, pLegs, pRest);
     const outs = [];   // functions that redraw a result box from the latest numbers
     const redraw = () => { const c = calc(p); outs.forEach(f => f(c)); };
     const set = (obj, k) => v => { obj[k] = v; touch(p); redraw(); };
@@ -186,10 +204,10 @@ const Plan = (() => {
       field("pl-var", "Variation (°)", input("pl-var", p.vr, Object.assign({ placeholder:"from your chart" }, N), set(p, "vr")), vseg.el));
     top.appendChild(g3);
     top.appendChild(el("div", "fine", "Forecast winds (Form 214) are in degrees true, so give tracks in °T as measured on the chart. Variation west is added, east subtracted, to get the magnetic heading. Compass deviation is not included: apply it from the aircraft's deviation card."));
-    w.appendChild(top);
+    pTop.appendChild(top);
 
     // legs
-    w.appendChild(el("div", "grid-label", "Legs"));
+    pLegs.appendChild(el("div", "grid-label", "Legs"));
     p.legs.forEach((l, i) => {
       const card = el("div", "card plleg");
       const head = el("div", "plhead");
@@ -225,21 +243,21 @@ const Plan = (() => {
         if(!r.ok){ out.innerHTML = `<div class="${r.err ? "wmsg warn" : "fine"}">${esc(r.err || "Add the " + r.need.toLowerCase() + " to see the heading, groundspeed and time.")}</div>`; return; }
         out.innerHTML = W.outs([["Heading", hdg(r.hM) + "°M", true], ["Groundspeed", Math.round(r.gs) + " kt", true], ["Time", r.mins + " min"], ["Fuel", r.fuel == null ? "—" : L1(r.fuel)], ["Wind correction", Math.abs(r.drift) < 0.5 ? "nil" : Math.round(Math.abs(r.drift)) + "° " + (r.drift > 0 ? "right" : "left")], ["Track", hdg(r.tM) + "°M"]]);
       });
-      w.appendChild(card);
+      pLegs.appendChild(card);
     });
-    w.appendChild(btn("bigbtn ghost", "+ Add a leg", () => { p.legs.push(cleanLeg({})); touch(p); save(); renderEdit(p); setTimeout(() => { const f = $(`pl-${p.legs.length - 1}-to`); if(f){ f.scrollIntoView({ block:"center" }); f.focus(); } }, 50); }));
+    pLegs.appendChild(btn("bigbtn ghost", "+ Add a leg", () => { p.legs.push(cleanLeg({})); touch(p); save(); renderEdit(p); setTimeout(() => { const f = $(`pl-${p.legs.length - 1}-to`); if(f){ f.scrollIntoView({ block:"center" }); f.focus(); } }, 50); }));
 
     // totals
-    w.appendChild(el("div", "grid-label", "Route"));
+    pRest.appendChild(el("div", "grid-label", "Route"));
     const tot = el("div", "pltot");
     outs.push(c => {
       tot.innerHTML = W.outs([["Distance", Math.round(c.dist) + " nm", true], ["Flight time", c.mins ? dur(c.mins) : "—", true], ["Trip fuel", c.f ? L1(c.f.trip) : "—"]]) +
         (c.complete ? "" : `<div class="fine">Totals cover the legs that are complete so far.</div>`);
     });
-    w.appendChild(tot);
+    pRest.appendChild(tot);
 
     // fuel
-    w.appendChild(el("div", "grid-label", "Fuel"));
+    pRest.appendChild(el("div", "grid-label", "Fuel"));
     const fc = el("div", "card plform");
     const g4 = el("div", "fgrid g3");
     const resIn = input("pl-res", p.res, Object.assign({ placeholder:"30" }, N), set(p, "res"));
@@ -264,7 +282,7 @@ const Plan = (() => {
         : `Enough, with ${L1(f.spare)} spare. Endurance after taxi: ${dur(Math.floor(f.endur))}${c.mins ? `, against ${dur(c.mins)} planned` : ""}.` +
           (c.complete ? "" : " Some legs aren't complete yet, so the trip fuel is still low.");
     });
-    w.appendChild(fc);
+    pRest.appendChild(fc);
 
     // actions
     const row = el("div", "row2");
@@ -273,24 +291,25 @@ const Plan = (() => {
       const r = returnPlan(p); store.plans.push(r); save(); toast("Return plan made: check the altitudes");
       replace({ pl:"edit", id:r.id }); renderEdit(r);
     }));
-    w.appendChild(row);
-    w.appendChild(armedButton("resetbtn", "Delete this nav log", "Tap again to delete", () => {
+    pRest.appendChild(row);
+    pRest.appendChild(armedButton("resetbtn", "Delete this nav log", "Tap again to delete", () => {
       store.plans = store.plans.filter(x => x.id !== p.id); save(); toast("Nav log deleted"); back();
     }));
-    w.appendChild(el("div", "fine", "Saved as you type. Leg times are at cruise TAS with no allowance for the climb; the contingency fuel covers small differences like that."));
+    pRest.appendChild(el("div", "fine", "Saved as you type. Leg times are at cruise TAS with no allowance for the climb; the contingency fuel covers small differences like that."));
     view.appendChild(w);
     redraw();
   }
 
   // ---------- kneeboard view (in flight) ----------
   function renderFly(p){
-    enter("sub");
+    enter("sub"); stay(p.id);
+    $("emergFab").hidden = false;   // one tap to the emergency list, as on the checklist
     title(nameOf(p), "Kneeboard · times UTC");
     view.innerHTML = "";
-    const w = el("div", "topic plan");
-    const offBox = el("div", "card plofft");
-    const body = el("div", "");
-    w.append(offBox, body);
+    const w = el("div", "topic plan plfly");
+    const offBox = el("div", "card plofft"), nextBox = el("div", "card plnext"), table = el("div", "plmain"), body = el("div", "");
+    const side = el("div", "plside"); side.append(offBox, nextBox, body);
+    w.append(side, table);
 
     function draw(){
       const c = calc(p);
@@ -306,7 +325,10 @@ const Plan = (() => {
     }
     function drawTable(){
       const c = calc(p);
-      body.innerHTML = "";
+      body.innerHTML = ""; table.innerHTML = "";
+      const ni = p.legs.findIndex((l, i) => !(c.legs[i].ok && c.legs[i].ata != null)), nl = p.legs[ni], nr = c.legs[ni];
+      nextBox.innerHTML = !nl ? `<span class="k">Next</span><b class="nt">All waypoints passed</b>` :
+        `<span class="k">Next</span><b class="nt">${esc(nl.to || `Waypoint ${ni + 1}`)}</b>` + (nr.ok ? `<div class="nh">${hdg(nr.hM)}<small>°M</small></div><div class="nx"><span><i>ETA</i>${nr.eta == null ? "--:--" : hhmm(nr.eta) + "Z"}</span><span><i>Groundspeed</i>${Math.round(nr.gs)} kt</span><span><i>Altitude</i>${esc(nl.alt || "—")}</span><span><i>Safety alt</i>${esc(nl.msa || "—")}</span></div>` : `<p class="fine">This leg isn't complete.</p>`);
       const t = el("div", "pltab");
       t.appendChild(el("div", "plrow plth", `<span>To</span><span>Hdg °M</span><span>GS</span><span>Time</span><span>ETA</span><span>ATA</span><span>Fuel left</span>`));
       p.legs.forEach((l, i) => {
@@ -332,7 +354,7 @@ const Plan = (() => {
         row.appendChild(el("span", "plfuel" + (r.left != null && c.f && r.left < c.f.res ? " low" : ""), r.left == null ? "—" : Math.round(r.left) + " L"));
         t.appendChild(row);
       });
-      body.appendChild(t);
+      table.appendChild(t);
       const f = c.f;
       body.appendChild(el("div", "", W.outs([["Distance", Math.round(c.dist) + " nm"], ["Flight time", c.mins ? dur(c.mins) : "—", true],
         ["Trip fuel", f ? L1(f.trip) : "—"], ["Final reserve", f ? L1(f.res) : "—"]])));
@@ -364,5 +386,5 @@ const Plan = (() => {
 
   load();
   // the sums are exposed so they can be checked outside the app
-  return { show, fromState, back, KEY:PKEY, legCalc, calc, returnPlan, cleanPlan };
+  return { show, restore, fromState, back, KEY:PKEY, legCalc, calc, returnPlan, cleanPlan };
 })();

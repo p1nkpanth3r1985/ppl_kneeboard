@@ -71,7 +71,7 @@ const Study = (() => {
       `<div class="tt"><span class="tk">Today</span><span class="tn">${n >= goal ? "Daily goal done" : n ? `${goal - n} more for today's goal` : "Ready for some practice?"}</span>`+
       `<span class="tx">Goal: ${goal} questions a day, one mock's worth</span></div>`);
   }
-  function reset(){ store = { ans:{}, real: store.real || {} }; save(); try{ localStorage.removeItem(OLD_KEY); }catch(e){} }
+  function reset(){ store = { ans:{}, real: store.real || {} }; save(); clearMock(); stopTimer(); sess = null; try{ localStorage.removeItem(OLD_KEY); }catch(e){} }
 
   function stats(list){ let a=0, ok=0; list.forEach(x => { const r = store.ans[x.id]; if(r){ a++; if(r.ok) ok++; } }); return { a, ok, n:list.length }; }
   const qsOf = s => ALLQ.filter(x => x.s === s);
@@ -82,7 +82,7 @@ const Study = (() => {
   function enter(sec, kind){
     // kind: "top" | "sub" | "quiz"
     section = sec;
-    home.hidden = true; phaseView.hidden = true; view.hidden = false;
+    home.hidden = true; phaseView.hidden = true; $("phaseRail").hidden = true; view.hidden = false;
     currentPhase = null;
     $("emergFab").hidden = true;
     hdr.classList.toggle("top", kind === "top");
@@ -176,12 +176,14 @@ const Study = (() => {
     view.appendChild(el("div", "stat", all.a
       ? `<b>${all.a}</b> of ${all.n} questions tried · <b>${Math.round(100*all.ok/all.a)}%</b> right on last attempt`
       : `${all.n} questions across ${SUBJECTS.length} subjects · each mock matches the real paper's length and time`));
+    const um = readMock(); if(um) view.appendChild(mockCard(um));
     const ent = el("div", "row2 exent");
     ent.appendChild(btn("cont", `<span class="ct"><span class="k">Readiness</span><div class="n">Which papers to book</div><div class="x">Mock results, weak spots and your 18-month window</div></span><span class="arrow">›</span>`,
       () => { push({ st:"rdy" }); renderReadiness(); }));
     ent.appendChild(btn("bigbtn ghost", "Radio call practice ›", () => RT.show()));
     view.appendChild(ent);
     const m = missedIn(ALLQ).length;
+    view.appendChild(btn("bigbtn ghost", `Picture questions · ${ALLQ.filter(x => x.q.pic).length}`, () => start("pics", picIds(ALLQ), { from:"ex" }, false)));
     view.appendChild(btn("bigbtn ghost", `Review all misses · ${m}`, () => start("review", shuffle(missedIn(ALLQ)), { from:"ex" }, false), m ? null : { disabled:"" }));
     view.appendChild(el("div", "grid-label", "Papers"));
     const g = el("div", "grid");
@@ -209,14 +211,16 @@ const Study = (() => {
       : `${st.n} questions · pass mark ${PASS}%`));
     const ex = examOf(s);
     w.appendChild(el("div", "examfmt", `<b>The real paper</b><span>${ex.n} questions</span><span>${ex.mins} minutes</span><span>Pass: ${ex.pass} of ${ex.n} (${PASS}%)</span>`));
+    const um = readMock(); if(um && um.ctx.s === s.id) w.appendChild(mockCard(um));
     const row = el("div", "row2");
-    const pool = () => shuffle(qs.filter(x => mockable(x.q)).map(x => x.id)).slice(0, ex.n);
-    row.appendChild(btn("cont", `<span class="ct"><span class="k">Mock exam</span><div class="n">${ex.n} questions in ${ex.mins} minutes</div><div class="x">Timed like the real e-exam · four options each · marked at the end</div></span><span class="arrow">›</span>`,
-      () => start("mock", pool(), { s:s.id, from:"ex", timed:true }, false)));
+    row.appendChild(btn("cont", `<span class="ct"><span class="k">Mock exam</span><div class="n">${ex.n} questions in ${ex.mins} minutes</div><div class="x">Timed like the real e-exam · every topic covered · flag and go back</div></span><span class="arrow">›</span>`,
+      () => startMock(s, true, false)));
     const m = missedIn(qs).length;
     row.appendChild(btn("bigbtn ghost", `Review misses · ${m}`, () => start("review", shuffle(missedIn(qs)), { s:s.id, from:"ex" }, false), m ? null : { disabled:"" }));
     w.appendChild(row);
-    w.appendChild(btn("bigbtn ghost", "Untimed mock paper", () => start("mock", pool(), { s:s.id, from:"ex", timed:false }, false)));
+    const pics = picIds(qs);
+    if(pics.length) w.appendChild(btn("bigbtn ghost", `Picture questions · ${qs.filter(x => x.q.pic).length}`, () => start("pics", picIds(qs), { s:s.id, from:"ex" }, false)));
+    w.appendChild(btn("bigbtn ghost", "Untimed mock paper", () => startMock(s, false, false)));
     w.appendChild(el("div", "grid-label", "Practise by topic"));
     const g = el("div", "grid");
     s.topics.forEach((t, idx) => {
@@ -230,31 +234,164 @@ const Study = (() => {
     view.appendChild(w);
   }
 
+  // up to 20 picture questions: ones you've missed or not tried come first
+  const picIds = list => shuffle(list.filter(x => x.q.pic)).sort((a, b) => { const v = x => { const r = store.ans[x.id]; return !r ? 1 : r.ok ? 2 : 0; }; return v(a) - v(b); }).slice(0, MOCK_N).map(x => x.id);
+
   // ---------- questions ----------
   // Question types: multiple choice (default, o: answers with the correct one first),
   // "calc" (typed number; fixed a/tol/unit/steps or gen() returning fresh numbers each time),
   // "order" (items listed in the correct order) and "match" (pairs [left, right]).
   const typeOf = q => q.type || "mc";
   function start(kind, ids, ctx, replaceEntry){
-    if(kind === "mock") ids = ids.filter(id => mockable(byQ[id].q));   // mocks mirror the real four-option paper
     if(!ids.length) return;
     stopTimer();
     sess = { kind, ids, i:0, log:[], cur:null, ctx };
-    if(kind === "mock" && ctx.timed){ const s = subjectById(ctx.s); sess.ends = Date.now() + examOf(s).mins * 60000; startTimer(); }
     nextQ();
     (replaceEntry ? replace : push)({ st:"q" });
     renderQ();
   }
-  function nextQ(){
-    const id = sess.ids[sess.i], q = byQ[id].q, type = typeOf(q);
+
+  // ---------- mock papers ----------
+  // A mock keeps every question ready from the start, so you can move about, change
+  // answers and flag. It is saved as you go, and only marked when you finish.
+  const MKEY = "ppl-mock-v1", MOCK_KEEP = 6 * 3600e3;
+  const words = x => new Set(String(x.q.q || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 3));
+  const alike = (a, b) => { if(a.size < 4 || b.size < 4) return false; let n = 0; a.forEach(w => { if(b.has(w)) n++; }); return n / (a.size + b.size - n) > 0.6; };
+  // Every topic gets at least one question where the paper is long enough; the rest go
+  // to the bigger topics, with a cap so no topic can take over the paper.
+  function mockDraw(s, n){
+    const T = shuffle(s.topics).map(t => ({ qs:shuffle(qsOfTopic(s, t).filter(x => mockable(x.q))), size:0, want:0 }));
+    T.forEach(t => t.size = t.qs.length);
+    const cap = Math.ceil(n / T.length) + 1;
+    let left = n;
+    T.forEach(t => { if(left && t.size){ t.want = 1; left--; } });
+    while(left){
+      const open = T.filter(t => t.want < Math.min(cap, t.size));
+      if(!open.length) break;
+      const w = open.map(t => t.size / (t.want + 1)); let r = Math.random() * w.reduce((a, b) => a + b, 0), k = 0;
+      while(k < open.length - 1 && (r -= w[k]) > 0) k++;
+      open[k].want++; left--;
+    }
+    const out = [], seen = [];
+    T.forEach(t => {
+      const spare = [];
+      let got = 0;
+      for(const x of t.qs){
+        if(got === t.want) break;
+        const w = words(x);
+        if(seen.some(o => alike(o, w))){ spare.push(x); continue; }   // two versions of one question don't share a paper
+        seen.push(w); out.push(x.id); got++;
+      }
+      while(got < t.want && spare.length){ out.push(spare.pop().id); got++; }
+    });
+    return shuffle(out);
+  }
+  function readMock(){
+    try{
+      const m = JSON.parse(localStorage.getItem(MKEY) || "null");
+      if(m && m.ctx && subjectById(m.ctx.s) && Array.isArray(m.items) && m.items.length && m.items.every(c => c && byQ[c.id] && Array.isArray(c.opts))) return m;
+    }catch(e){}
+    return null;
+  }
+  function saveMock(open){
+    if(!live()) return;
+    if(open != null) sess.open = open;
+    try{ localStorage.setItem(MKEY, JSON.stringify({ t:Date.now(), open:sess.open, ctx:sess.ctx, i:sess.i, items:sess.items, flags:sess.flags, left:sess.left })); }catch(e){}
+  }
+  function clearMock(){ try{ localStorage.removeItem(MKEY); }catch(e){} }
+  const live = () => !!(sess && sess.kind === "mock" && !sess.marked);
+  const answered = m => m.items.filter(c => c.picked != null).length;
+  const clockTxt = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms % 60000 / 1000)).padStart(2, "0")}`;
+  function sheet(heading, text, buttons){
+    const b = el("div", "asksheet");
+    b.appendChild(el("p", "", text));
+    buttons.forEach(x => b.appendChild(x));
+    openSheet(heading, false, b);
+  }
+  function startMock(s, timed, replaceEntry, sure){
+    const old = readMock();
+    if(old && !sure){
+      sheet("Unfinished mock", `You have an unfinished ${esc(subjectById(old.ctx.s).name)} mock, with ${answered(old)} of ${old.items.length} answered. Only one is kept at a time.`, [
+        btn("bigbtn", "Carry on with it", () => { closeSheet(); resumeMock(old, replaceEntry); }),
+        btn("bigbtn ghost", "Drop it and start a new one", () => { closeSheet(); clearMock(); startMock(s, timed, replaceEntry, true); })]);
+      return;
+    }
+    stopTimer();
+    const ex = examOf(s), ids = mockDraw(s, ex.n);
+    sess = { kind:"mock", ids, i:0, log:[], items:ids.map(id => build(id, true)), flags:{}, ctx:{ s:s.id, from:"ex", timed }, left:timed ? ex.mins * 60000 : null, open:true };
+    nextQ(); saveMock();
+    (replaceEntry ? replace : push)({ st:"q" });
+    if(timed) startTimer();
+    renderQ();
+  }
+  function resumeMock(m, replaceEntry){
+    stopTimer();
+    sess = { kind:"mock", ids:m.items.map(c => c.id), i:Math.max(0, Math.min(m.items.length - 1, m.i || 0)), log:[], items:m.items, flags:m.flags || {}, ctx:m.ctx, left:m.left == null ? null : m.left, open:true };
+    nextQ(); saveMock();
+    (replaceEntry ? replace : push)({ st:"q" });
+    if(sess.left != null) startTimer();
+    renderQ();
+  }
+  // after the app has been closed by Android: straight back into the paper
+  function restore(){
+    const m = readMock();
+    if(!m || !m.open || Date.now() - m.t > MOCK_KEEP) return false;
+    replace({ st:"ex" }); push({ st:"exs", s:m.ctx.s });
+    resumeMock(m, false);
+    toast("Back where you left off");
+    return true;
+  }
+  function mockCard(m){
+    const s = subjectById(m.ctx.s), c = el("div", "card mockcont");
+    c.appendChild(el("div", "mt", `<span class="k">Unfinished mock</span><b>${esc(s.name)}</b><span>${answered(m)} of ${m.items.length} answered${m.left != null ? ` · ${clockTxt(m.left)} left` : " · untimed"}</span>`));
+    const row = el("div", "rbtns");
+    row.appendChild(btn("seg1 on", "Carry on", () => resumeMock(m, false)));
+    row.appendChild(armedButton("seg1", "Throw away", "Tap again", () => { clearMock(); c.remove(); toast("Mock thrown away"); }));
+    c.appendChild(row);
+    return c;
+  }
+  // Back during a mock asks first. Returns true when it has dealt with it.
+  function askLeave(){
+    if(!live() || !(history.state && history.state.st === "q")) return false;
+    if(sess.rev){ sess.rev = false; renderQ(); return true; }
+    const left = sess.items.length - answered(sess);
+    const out = () => { stopTimer(); closeSheet(); sess = null; try{ history.back(); }catch(e){ renderExamHome(); } };
+    sheet("Leave this mock?", left ? `${left} question${left === 1 ? " isn't" : "s aren't"} answered yet.` : "Every question is answered but it hasn't been marked.", [
+      btn("bigbtn", "Carry on", closeSheet),
+      btn("bigbtn ghost", sess.left != null ? "Save it for later and stop the clock" : "Save it for later", () => { saveMock(false); out(); }),
+      btn("bigbtn ghost", "Finish now and mark it", () => { closeSheet(); finishMock(false); }),
+      armedButton("resetbtn", "Throw it away", "Tap again to throw it away", () => { clearMock(); out(); })]);
+    return true;
+  }
+  // popstate: the back gesture has already moved, so step forward again and ask
+  function guard(st){
+    if(!live() || (st && st.st === "q")) return false;
+    push({ st:"q" }); renderQ(); askLeave();
+    return true;
+  }
+  function finishMock(up){
+    if(!live()) return;
+    stopTimer();
+    sess.items.forEach(c => {
+      const p = c.picked == null ? null : c.opts[c.picked], ok = !!(p && p.ok);
+      sess.log.push({ id:c.id, ok, text:c.text, yours:p ? p.t : up ? "Not answered: time ran out" : "Not answered", correct:c.opts.find(o => o.ok).t,
+        why:[c.steps && c.steps.length ? c.steps.join(" ") : "", c.e].filter(Boolean).join(" ") });
+      if(p) rec(c.id, ok);
+    });
+    sess.marked = true; sess.timeUp = !!up; clearMock();
+    replace({ st:"res" }); renderResult();
+  }
+  function nextQ(){ sess.cur = sess.items ? sess.items[sess.i] : build(sess.ids[sess.i], false); }
+  function build(id, mock){
+    const q = byQ[id].q, type = typeOf(q);
     const cur = { id, type, done:false, ok:false };
     if(type === "mc"){ cur.text = q.q; cur.opts = shuffle(q.o.map((t,i) => ({ t, ok:i === 0 }))); cur.picked = null; cur.e = q.e; }
     if(type === "calc"){ const g = q.gen ? q.gen() : q; Object.assign(cur, { text:g.q, a:g.a, tol:g.tol || 0, unit:g.unit || "", steps:g.steps || [], e:g.e || q.e || "", neg:!!(g.neg || q.neg), val:"" });
       // In a mock, calculations are asked as four options, as in the real e-exam
-      if(sess.kind === "mock"){ cur.type = "mc"; cur.opts = shuffle(calcOptions(g.a, g.tol || 0, g.unit || "", !!(g.neg || q.neg)).map((t,i) => ({ t, ok:i === 0 }))); cur.picked = null; cur.calc = true; } }
+      if(mock){ cur.type = "mc"; cur.opts = shuffle(calcOptions(g.a, g.tol || 0, g.unit || "", !!(g.neg || q.neg)).map((t,i) => ({ t, ok:i === 0 }))); cur.picked = null; cur.calc = true; } }
     if(type === "order"){ cur.text = q.q; cur.items = q.items; cur.pool = shuffle(q.items.map((t,i) => i)); while(cur.pool.length > 1 && cur.pool.every((v,i) => v === i)) cur.pool = shuffle(cur.pool); cur.seq = []; cur.e = q.e; }
     if(type === "match"){ cur.text = q.q; cur.pairs = q.pairs; cur.right = shuffle(q.pairs.map((p,i) => i)); cur.sel = null; cur.map = {}; cur.e = q.e; }
-    sess.cur = cur;
+    return cur;
   }
   // Three plausible wrong answers for a calculation: near misses of the size a
   // typical slip produces, in the answer's own precision.
@@ -280,33 +417,31 @@ const Study = (() => {
     return [show(a), ...out];
   }
   function stopTimer(){ if(timer){ clearInterval(timer); timer = null; } }
+  // The clock counts only while the paper is on screen, so a phone call or Android
+  // closing the app doesn't cost you time.
   function startTimer(){
+    let was = Date.now(), n = 0;
     const tick = () => {
-      // leaving the paper part-way abandons it, so the clock stops
-      if(!sess || !sess.ends || !history.state || history.state.st !== "q"){ stopTimer(); return; }
-      const left = Math.max(0, sess.ends - Date.now()), m = Math.floor(left / 60000), sec = Math.floor(left % 60000 / 1000);
-      const t = document.getElementById("mockclock");
-      if(t){ t.textContent = `${m}:${String(sec).padStart(2, "0")} left`; t.classList.toggle("low", left < 5 * 60000); }
-      if(!left){ stopTimer(); timeUp(); }
+      if(!live() || sess.left == null){ stopTimer(); return; }
+      const now = Date.now(), d = Math.min(now - was, 3000); was = now;
+      if(document.hidden || !history.state || history.state.st !== "q") return;
+      sess.left = Math.max(0, sess.left - d);
+      drawClock();
+      if(!sess.left){ closeSheet(); finishMock(true); return; }
+      if(++n % 5 === 0) saveMock();
     };
-    timer = setInterval(tick, 1000); setTimeout(tick, 0);
+    timer = setInterval(tick, 1000);
   }
-  function timeUp(){
-    if(!sess || sess.kind !== "mock") return;
-    // anything not answered when the time runs out is marked wrong, as in the real exam
-    for(let i = sess.i; i < sess.ids.length; i++){
-      if(i > sess.i || !sess.cur.done){
-        const q = byQ[sess.ids[i]].q;
-        sess.log.push({ id:sess.ids[i], ok:false, text:i === sess.i ? sess.cur.text : (q.q || "Calculation question"), yours:"Not answered: time ran out", correct:i === sess.i && sess.cur.opts ? sess.cur.opts.find(o => o.ok).t : "—", why:"" });
-      }
-    }
-    sess.timeUp = true; sess.i = sess.ids.length;
-    replace({ st:"res" }); renderResult();
+  function drawClock(){
+    const t = document.getElementById("mockclock");
+    if(t && live() && sess.left != null){ t.textContent = `${clockTxt(sess.left)} left`; t.classList.toggle("low", sess.left < 5 * 60000); }
   }
+  document.addEventListener("visibilitychange", () => { if(document.hidden) saveMock(); });
   function sessLabel(){
     const s = sess.ctx.s && subjectById(sess.ctx.s);
     if(sess.kind === "mock") return `${s.name} mock`;
     if(sess.kind === "review") return s ? `${s.name} misses` : "All misses";
+    if(sess.kind === "pics") return s ? `${s.name} pictures` : "Picture questions";
     if(sess.kind === "drill") return s ? `${s.name} weak spots` : "Weak spots";
     return topicOf(s, sess.ctx.t).title;
   }
@@ -316,12 +451,15 @@ const Study = (() => {
     const cur = sess.cur, x = byQ[cur.id];
     const tag = cur.calc ? "Calculation" : { mc:"", calc:"Work it out", order:"Put in order", match:"Match the pairs" }[cur.type];
     title(sessLabel(), `Question ${sess.i+1} of ${sess.ids.length}` + (sess.ctx.s ? "" : ` · ${x.s.name}`));
-    if(sess.ends) hdrTitle.querySelector("small").insertAdjacentHTML("beforeend", ` · <span id="mockclock" class="clock"></span>`);
-    hprogBar.style.width = (sess.i / sess.ids.length * 100) + "%";
+    const mock = live();
+    if(mock && sess.left != null){ hdrTitle.querySelector("small").insertAdjacentHTML("beforeend", ` · <span id="mockclock" class="clock"></span>`); drawClock(); }
+    hprogBar.style.width = ((mock ? answered(sess) : sess.i) / sess.ids.length * 100) + "%";
     view.innerHTML = "";
+    if(mock && sess.rev){ renderReview(); return; }
     const w = el("div", "quiz");
     if(tag) w.appendChild(el("div", "qtag", tag));
     const q = el("p", "qtext"); q.textContent = cur.text; w.appendChild(q);
+    if(x.q.pic) w.appendChild(el("div", "qpic", x.q.pic()));
     ({ mc:drawMC, calc:drawCalc, order:drawOrder, match:drawMatch })[cur.type](w, cur);
     if(cur.done && sess.kind !== "mock"){
       const e = el("div", "expl " + (cur.ok ? "good" : "bad"), `<span class="v">${cur.ok ? "Correct" : "Not quite"}</span>`);
@@ -335,7 +473,64 @@ const Study = (() => {
       w.appendChild(btn("bigbtn", sess.i >= sess.ids.length - 1 ? "See results ›" : "Next question ›", advance));
       setTimeout(() => e.scrollIntoView({ behavior:"smooth", block:"nearest" }), 0);
     }
-    view.appendChild(w);
+    if(mock) w.appendChild(mockNav());
+    // wide screens: the question list beside a mock, the topic's notes beside practice
+    const side = mock ? el("aside", "qside qlist") : WIDE.matches ? notesPane(x, cur) : null;
+    if(!side){ view.appendChild(w); return; }
+    if(mock) drawList(side);
+    const both = el("div", "qwide"); both.append(w, side); view.appendChild(both);
+  }
+  const WIDE = window.matchMedia("(min-width:960px) and (min-height:560px)");
+  WIDE.addEventListener("change", () => { if(sess && sess.cur && history.state && history.state.st === "q") renderQ(); });
+  function notesPane(x, cur){
+    const a = el("aside", "qside");
+    const show = () => {
+      a.innerHTML = "";
+      a.appendChild(el("div", "zlabel", `Notes · ${esc(x.t.title)}`));
+      const c = el("div", "card", `<div class="learn">${x.t.learn()}</div>`);
+      a.appendChild(c); mountWidgets(c);
+    };
+    if(cur.done) show();
+    else { a.appendChild(el("div", "zlabel", `Notes · ${esc(x.t.title)}`)); a.appendChild(el("p", "fine", "The notes for this topic open here once you've answered."));
+      a.appendChild(btn("bigbtn ghost", "Show them now", show)); }
+    return a;
+  }
+  function go(k){ sess.i = k; sess.rev = false; nextQ(); saveMock(); renderQ(); }
+  function mockNav(){
+    const n = sess.items.length, d = el("div", "mocknav");
+    d.appendChild(btn("bigbtn ghost", "‹ Back", () => go(sess.i - 1), sess.i ? { "aria-label":"Previous question" } : { disabled:"", "aria-label":"Previous question" }));
+    const id = sess.cur.id, fl = btn("bigbtn ghost flagbtn" + (sess.flags[id] ? " on" : ""), "⚑ Flag", () => {
+      if(sess.flags[id]) delete sess.flags[id]; else sess.flags[id] = 1;
+      fl.classList.toggle("on", !!sess.flags[id]); fl.setAttribute("aria-pressed", !!sess.flags[id]); saveMock(); redrawList();
+    }, { "aria-pressed":!!sess.flags[id] });
+    d.appendChild(fl);
+    d.appendChild(sess.i < n - 1 ? btn("bigbtn", "Next ›", () => go(sess.i + 1)) : btn("bigbtn", "Finish ›", () => { sess.rev = true; renderQ(); }));
+    d.appendChild(btn("bigbtn ghost allq", "", () => { sess.rev = true; renderQ(); }));
+    d.lastChild.textContent = `All questions · ${answered(sess)} of ${n} answered`;
+    return d;
+  }
+  function redrawList(){
+    const a = view.querySelector(".qlist"); if(a) drawList(a);
+    const b = view.querySelector(".allq"); if(b) b.textContent = `All questions · ${answered(sess)} of ${sess.items.length} answered`;
+    hprogBar.style.width = (answered(sess) / sess.items.length * 100) + "%";
+  }
+  function drawList(a){
+    const n = sess.items.length, un = n - answered(sess), fl = Object.keys(sess.flags).length;
+    a.innerHTML = "";
+    a.appendChild(el("div", "zlabel", "Questions"));
+    const g = el("div", "qgrid");
+    sess.items.forEach((c, k) => g.appendChild(btn("qn" + (c.picked != null ? " a" : "") + (sess.flags[c.id] ? " f" : "") + (k === sess.i && !sess.rev ? " cur" : ""), `${k + 1}`, () => go(k),
+      { "aria-label":`Question ${k + 1}, ${c.picked != null ? "answered" : "not answered"}${sess.flags[c.id] ? ", flagged" : ""}` })));
+    a.appendChild(g);
+    a.appendChild(el("p", "fine", `${n - un} of ${n} answered${fl ? ` · ${fl} flagged` : ""}. Filled means answered, a corner mark means flagged. You can change any answer until you finish.`));
+    const fin = () => finishMock(false);
+    a.appendChild(un ? armedButton("bigbtn", "Finish and mark", `${un} not answered: tap again`, fin) : btn("bigbtn", "Finish and mark", fin));
+  }
+  function renderReview(){
+    title(sessLabel(), "Check before you finish");
+    if(sess.left != null){ hdrTitle.querySelector("small").insertAdjacentHTML("beforeend", ` · <span id="mockclock" class="clock"></span>`); drawClock(); }
+    const w = el("div", "quiz qlist revlist"); drawList(w); view.appendChild(w);
+    w.appendChild(btn("bigbtn ghost", "Back to the question", () => { sess.rev = false; renderQ(); }));
   }
   function finish(ok, yours, correct){
     const cur = sess.cur;
@@ -343,7 +538,7 @@ const Study = (() => {
     sess.log.push({ id:cur.id, ok, text:cur.text, yours, correct, why:[cur.steps && cur.steps.length ? cur.steps.join(" ") : "", cur.e].filter(Boolean).join(" ") });
     rec(cur.id, ok);
     buzz();
-    if(sess.kind === "mock") advance(); else renderQ();
+    renderQ();
   }
 
   // multiple choice
@@ -351,10 +546,15 @@ const Study = (() => {
     const opts = el("div", "opts");
     const shown = cur.done && sess.kind !== "mock";
     cur.opts.forEach((o,k) => {
-      let cls = "opt";
+      let cls = "opt" + (live() && cur.picked === k ? " sel" : "");
       if(shown){ if(o.ok) cls += " ok"; else if(k === cur.picked) cls += " no"; }
       opts.appendChild(btn(cls, `<span class="l">${"ABCD"[k]}</span><span class="ot">${esc(o.t)}</span>`, () => {
         if(cur.done) return;
+        if(live()){   // a mock only notes the choice, so it can be changed
+          cur.picked = k; buzz(); saveMock(); redrawList();
+          opts.querySelectorAll(".opt").forEach((z, j) => { z.classList.toggle("sel", j === k); z.setAttribute("aria-pressed", j === k); });
+          return;
+        }
         cur.picked = k;
         finish(o.ok, o.t, cur.opts.find(z => z.ok).t);
       }, shown ? { disabled:"" } : null));
@@ -560,7 +760,7 @@ const Study = (() => {
     if(!r.real){
       const ids = drillIds(qsOf(r.s), 15);
       if(ids.length) row.appendChild(btn("seg1", "Weak spots", () => start("drill", drillIds(qsOf(r.s), 15), { s:r.s.id, from:"ex" }, false)));
-      row.appendChild(btn("seg1", "Timed mock", () => { const ex = examOf(r.s); start("mock", shuffle(qsOf(r.s).filter(x => mockable(x.q)).map(x => x.id)).slice(0, ex.n), { s:r.s.id, from:"ex", timed:true }, false); }));
+      row.appendChild(btn("seg1", "Timed mock", () => startMock(r.s, true, false)));
     }
     row.appendChild(btn("seg1", r.tries ? "Real exams" : "Record real exam", () => realForm(r.s, c)));
     c.appendChild(row);
@@ -619,6 +819,7 @@ const Study = (() => {
     wrong.forEach(l => {
       w.appendChild(el("div", "miss",
         `<div class="mq">${esc(l.text)}</div>`+
+        (byQ[l.id].q.pic ? `<div class="qpic">${byQ[l.id].q.pic()}</div>` : "")+
         `<div class="ma y"><b>You said</b>${esc(l.yours)}</div>`+
         `<div class="ma c"><b>Correct</b>${esc(l.correct)}</div>`+
         (l.why ? `<div class="why">${esc(l.why)}</div>` : "")));
@@ -626,9 +827,9 @@ const Study = (() => {
     const ctx = sess.ctx;
     if(wrong.length) w.appendChild(btn("bigbtn", `Retry the ${wrong.length} missed`, () => start("review", shuffle(wrong.map(l => l.id)), { s:ctx.s, from:ctx.from }, true)));
     if(sess.kind === "mock"){
-      const s = subjectById(ctx.s), qs = qsOf(s).filter(x => mockable(x.q));
+      const s = subjectById(ctx.s);
       w.appendChild(btn("bigbtn" + (wrong.length ? " ghost" : ""), "Another mock paper",
-        () => start("mock", shuffle(qs.map(x => x.id)).slice(0, examOf(s).n), ctx, true)));
+        () => startMock(s, !!ctx.timed, true)));
     }
     w.appendChild(btn("bigbtn ghost", "Done", back));
     view.appendChild(w);
@@ -636,6 +837,7 @@ const Study = (() => {
 
   // ---------- navigation ----------
   function back(){
+    if(askLeave()) return;
     const s = history.state && history.state.st;
     if(s && s !== "tr" && s !== "ex"){ try{ history.back(); return; }catch(e){} }
     section === "ex" ? renderExamHome() : renderTrainingHome();
@@ -662,5 +864,5 @@ const Study = (() => {
     if(!t) return;
     push({ st:"trt", s:sid, t:tid }); renderTrainingTopic(s, t);
   }
-  return { showTraining, showExams, fromState, back, reset, openTopic };
+  return { showTraining, showExams, fromState, back, reset, openTopic, askLeave, guard, restore, _test:{ mockDraw, subjectById, examOf, ALLQ } };
 })();

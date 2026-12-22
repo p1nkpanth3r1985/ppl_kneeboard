@@ -4,8 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -17,6 +18,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * The whole app is one offline page (app/src/main/assets/index.html, built by web/merge.py)
@@ -110,6 +112,22 @@ class MainActivity : ComponentActivity() {
         }.start()
     }
 
+    // Reads the radio-practice calls aloud: Android web views have no speech of their own.
+    private var tts: TextToSpeech? = null
+    @Volatile private var voiceState = "loading"
+
+    private fun startVoice() {
+        tts = TextToSpeech(applicationContext) { status ->
+            // posted, so that tts is assigned even if the engine answers straight away
+            web.post {
+                val t = tts
+                voiceState = if (status != TextToSpeech.SUCCESS || t == null) "none"
+                else if (t.setLanguage(Locale.UK) >= TextToSpeech.LANG_AVAILABLE || t.setLanguage(Locale.ENGLISH) >= TextToSpeech.LANG_AVAILABLE) "ready"
+                else "none"
+            }
+        }
+    }
+
     private fun callJs(fn: String, arg: String) {
         web.evaluateJavascript("window.$fn && window.$fn($arg)", null)
     }
@@ -155,6 +173,23 @@ class MainActivity : ComponentActivity() {
             prefs.edit().clear().apply()
         }
 
+        /** "loading", "ready", or "none" when the phone has no English voice. */
+        @JavascriptInterface
+        fun voiceState(): String = voiceState
+
+        @JavascriptInterface
+        fun speak(text: String, rate: Double) {
+            runOnUiThread {
+                tts?.setSpeechRate(rate.toFloat().coerceIn(0.5f, 2f))
+                tts?.speak(text.take(1000), TextToSpeech.QUEUE_FLUSH, null, "call")
+            }
+        }
+
+        @JavascriptInterface
+        fun stopSpeaking() {
+            runOnUiThread { tts?.stop() }
+        }
+
         @JavascriptInterface
         fun importFile() {
             runOnUiThread { openDoc.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
@@ -192,13 +227,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContentView(web)
+        startVoice()
         web.loadUrl("https://$ASSET_HOST/assets/index.html")
 
         // Hardware back steps back through the page's own history
         // (phase -> home, question -> notes -> topics), then leaves the app.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
+                // The page answers first: it closes a sheet, asks before leaving a mock, or
+                // steps back itself. Only from a top-level screen does back leave the app.
+                web.evaluateJavascript("!!(window.pplBack && window.pplBack())") { handled ->
+                    if (handled != "true") { if (web.canGoBack()) web.goBack() else finish() }
+                }
             }
         })
     }
@@ -206,10 +246,12 @@ class MainActivity : ComponentActivity() {
     // Leaving the app: write any backup the page is still waiting to send.
     override fun onPause() {
         web.evaluateJavascript("window.pplAutoBackupFlush && window.pplAutoBackupFlush()", null)
+        tts?.stop()
         super.onPause()
     }
 
     override fun onDestroy() {
+        tts?.shutdown()
         web.destroy()
         super.onDestroy()
     }

@@ -36,7 +36,7 @@ const Logbook = (() => {
   function title(main, small){ hdrTitle.innerHTML = `${esc(main)}<small>${esc(small)}</small>`; }
   function enter(kind){
     section = "lg";
-    home.hidden = true; phaseView.hidden = true; view.hidden = false;
+    home.hidden = true; phaseView.hidden = true; $("phaseRail").hidden = true; view.hidden = false;
     currentPhase = null;
     $("emergFab").hidden = true;
     hdr.classList.toggle("top", kind === "top");
@@ -91,6 +91,7 @@ const Logbook = (() => {
       w.appendChild(el("div", "wout lgtiles", [
         ["Total", hm(t.total), true], ["Dual", hm(t.dual)], ["Solo", hm(t.solo)], ["Solo XC", hm(t.soloxc)], ["Landings", String(t.ldg)], ["Flights", String(t.n)]
       ].map(([k,v,hl]) => `<div class="o${hl ? " hl" : ""}"><span class="k">${k}</span><span class="v">${v}</span></div>`).join("")));
+      w.appendChild(flyCurrency());
       // PPL minimums
       w.appendChild(journey(t));
       w.appendChild(el("div", "grid-label", "Towards the PPL minimums"));
@@ -417,6 +418,27 @@ const Logbook = (() => {
     const y = Math.floor(m / 12), mo = m % 12;
     const txt = days < 31 ? `${days} day${days === 1 ? "" : "s"}` : y ? `${y} year${y === 1 ? "" : "s"}${mo ? `, ${mo} month${mo === 1 ? "" : "s"}` : ""}` : `${m} month${m === 1 ? "" : "s"}`;
     return { days, months:m, txt };
+  }
+
+  // How recent the flying is. There's no legal limit for a student flying dual, so this
+  // says what the log shows and leaves the decision with the school.
+  function flyCurrency(){
+    const lastF = sorted()[0], s = since(lastF.date);
+    const cut = Date.now() - 90 * 864e5, rec = log.flights.filter(f => new Date(f.date + "T12:00:00") >= cut);
+    const ldg = rec.reduce((a, f) => a + f.ldg, 0), mins = rec.reduce((a, f) => a + f.mins, 0), pic = totals().pic > 0;
+    const warn = s.days > 30;
+    let msg = "";
+    if(warn) msg = `If you've flown since, log it and this clears. ${s.days > 90 ? "After a gap this long, expect a dual refresher before any solo: handling, stalls, circuits and practice emergencies." : "Expect your instructor to want a dual check before you go solo."} Your school sets the limit.`;
+    if(pic) msg += ` To carry passengers you need three take-offs and landings in the last 90 days: ${ldg >= 3 ? `${ldg} logged` : `only ${ldg} logged`}.`;
+    const c = el("div", "card currency flycur" + (s.days > 90 ? " warn" : ""),
+      `<b class="ck">${s.days <= 0 ? "You flew today" : `${esc(s.txt)} since your last flight`}</b><p class="fine">Last 90 days: ${rec.length} flight${rec.length === 1 ? "" : "s"}, ${hm(mins)}, ${ldg} landing${ldg === 1 ? "" : "s"}.</p>` + (msg ? `<p>${msg.trim()}</p>` : ""));
+    const ex = (lastF.ex || []).map(lessonById).filter(Boolean);
+    if(warn && ex.length){
+      const r = el("div", "rbtns");
+      ex.slice(0, 3).forEach(l => r.appendChild(btn("seg1", `Revise ${esc(l.id)} · ${esc(l.title)}`, () => { push({ lg:"lesson", ex:l.id }); renderLesson(l); })));
+      c.appendChild(r);
+    }
+    return c;
   }
 
   function modeSwitch(){

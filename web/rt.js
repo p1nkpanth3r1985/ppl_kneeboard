@@ -106,6 +106,7 @@ const RT = (() => {
   const KEY = "ppl-rt-v1";
   const view = $("studyView");
   let store = { best:{} };
+  const RATES = [[0.8, "Slow"], [1, "Normal"], [1.25, "Fast"]];
   let run = null;
 
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
@@ -117,7 +118,7 @@ const RT = (() => {
   function title(main, small){ hdrTitle.innerHTML = `${esc(main)}<small>${esc(small)}</small>`; }
   function enter(kind){
     section = "ex";
-    home.hidden = true; phaseView.hidden = true; view.hidden = false;
+    home.hidden = true; phaseView.hidden = true; $("phaseRail").hidden = true; view.hidden = false;
     currentPhase = null; $("emergFab").hidden = true;
     hdr.classList.toggle("top", false); hdr.classList.toggle("insub", kind === "sub"); hdr.classList.toggle("inphase", kind === "quiz");
     markTabs(); window.scrollTo(0, 0);
@@ -143,14 +144,26 @@ const RT = (() => {
       .replace(/#/g, "");
   }
 
+  const voiceOn = () => store.voice !== false && Voice.state() !== "none";
+  const hear = text => Voice.say(spoken(text), store.rate || 1);
+
   // ---------- list ----------
   function renderList(){
-    run = null;
+    run = null; Voice.stop();
     enter("sub");
     title("Radio calls", "Build each call in the right order");
     view.innerHTML = "";
     const w = el("div", "topic");
     w.appendChild(el("div", "caveat", "Practice stations and frequencies are invented. Phraseology follows CAP 413"));
+    const vc = el("div", "card rtvoice");
+    if(Voice.state() === "none") vc.innerHTML = `<b>Spoken calls aren't available</b><p class="fine">This phone has no speech voice set up. Look for Text-to-speech in Android's settings, install an English voice, then reopen the app.</p>`;
+    else {
+      const o = (lab, seg) => { const d = el("div", "rtopt"); d.append(el("span", "zlabel", lab), seg.el); vc.appendChild(d); };
+      o("Read the controller aloud", W.seg([["on", "On"], ["off", "Off"]], store.voice === false ? "off" : "on", v => { store.voice = v === "on"; save(); if(v === "off") Voice.stop(); }));
+      o("Controller's words", W.seg([["show", "Shown"], ["hide", "Hidden: listen only"]], store.hide ? "hide" : "show", v => { store.hide = v === "hide"; save(); }));
+      o("Speed", W.seg(RATES.map(([v, t]) => [String(v), t]), String(store.rate || 1), v => { store.rate = +v; save(); hear("G-CD, QNH 1012"); }));
+    }
+    w.appendChild(vc);
     const g = el("div", "grid");
     RT_SCEN.forEach((sc, i) => {
       const b = store.best[sc.id], n = sc.steps.length, all = b && b.ok === n;
@@ -176,7 +189,8 @@ const RT = (() => {
   function stepInit(){
     const st = run.sc.steps[run.i];
     run.pool = shuffle(st.parts.map((t, k) => ({ t, k })).concat((st.extra || []).map(t => ({ t, k:-1 }))));
-    run.placed = []; run.checked = false; run.first = true; run.ok = false;
+    run.placed = []; run.checked = false; run.first = true; run.ok = false; run.shown = false;
+    Voice.stop(); if(st.atc && voiceOn()) hear(st.atc);
   }
   function renderStep(){
     enter("quiz");
@@ -185,7 +199,17 @@ const RT = (() => {
     view.innerHTML = "";
     const w = el("div", "quiz rt");
     hprogBar.style.width = (100 * run.i / n) + "%";
-    if(st.atc) w.appendChild(el("div", "rtatc", `<span class="who">ATC</span><span>${esc(st.atc)}</span>`));
+    if(st.atc){
+      const canHear = Voice.state() !== "none", hid = store.hide && voiceOn() && !run.shown && !run.checked;
+      const a = el("div", "rtatc", `<span class="who">ATC</span><span>${hid ? "Listen to the call" : esc(st.atc)}</span>`);
+      if(canHear){
+        const r = el("div", "rtplay");
+        r.appendChild(btn("seg1", "▶ Say again", () => hear(st.atc)));
+        if(hid) r.appendChild(btn("seg1", "Show the words", () => { run.shown = true; renderStep(); }));
+        a.appendChild(r);
+      }
+      w.appendChild(a);
+    }
     w.appendChild(el("div", "rtsetup", esc(st.setup)));
     const line = el("div", "rtline" + (run.checked ? (run.ok ? " ok" : " no") : ""));
     line.appendChild(el("span", "who", "You"));
@@ -214,6 +238,7 @@ const RT = (() => {
         (run.ok ? "" : `<div class="rtmodel">${esc(model)}</div>`)+
         `<div class="rtsay"><span>Spoken</span>${esc(spoken(model))}</div>`+
         `<div>${esc(st.note)}</div>`));
+      if(Voice.state() !== "none") w.appendChild(btn("bigbtn ghost", "▶ Hear your call", () => hear(model)));
       const row = el("div", "row2");
       row.appendChild(btn("bigbtn", run.i + 1 < n ? "Next call" : "See how you did", () => {
         run.i++;
@@ -235,6 +260,7 @@ const RT = (() => {
     renderStep();
   }
   function finish(){
+    Voice.stop();
     const sc = run.sc, n = sc.steps.length, b = store.best[sc.id];
     if(!b || run.right >= b.ok){ store.best[sc.id] = { ok:run.right, n, t:Date.now() }; save(); }
     replace({ st:"rtr", id:sc.id });
@@ -250,7 +276,7 @@ const RT = (() => {
     view.appendChild(w);
   }
 
-  function back(){ try{ history.back(); }catch(e){ renderList(); } }
+  function back(){ Voice.stop(); try{ history.back(); }catch(e){ renderList(); } }
   function fromState(st){
     const sc = st.id && RT_SCEN.find(x => x.id === st.id);
     if(st.st === "rts" && sc){ if(run && run.sc === sc) return renderStep(); return renderList(); }
